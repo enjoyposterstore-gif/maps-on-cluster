@@ -13,8 +13,7 @@
 
 namespace woc {
 
-const char *const kMapStateKeys[6] = {"cluster",      "hud",          "hud_width_pct",
-                                      "hud_offset_x", "hud_offset_y", "hud_keep_shown"};
+const char *const kMapStateKeys[1] = {"cluster"};
 
 namespace {
 
@@ -24,19 +23,16 @@ std::string trim(const std::string &s)
     return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
 
-/* A whole number in the key's range: the map on (1) or off (0), 0 or 20-100 %
- * wide, -800..800 px from the centre, kept shown (1) or not (0). */
-bool valid(const std::string &key, const std::string &value)
+/* On (1) or off (0). */
+bool valid(const std::string &value)
 {
-    char *end = nullptr;
-    const long v = std::strtol(value.c_str(), &end, 10);
-    if (value.empty() || *end)
-        return false;
-    if (key == "hud_width_pct")
-        return v == 0 || (v >= 20 && v <= 100);
-    if (key == "hud_offset_x" || key == "hud_offset_y")
-        return v >= -800 && v <= 800;
-    return v == 0 || v == 1;
+    return value == "0" || value == "1";
+}
+
+/* What versions with the map on the HUD saved: this one has none. */
+bool hud_key(const std::string &key)
+{
+    return key == "hud" || key.compare(0, 4, "hud_") == 0;
 }
 
 }  // namespace
@@ -56,9 +52,11 @@ void load_map_state(cld::Config *cfg, const std::string &path)
             continue;
         const size_t eq = line.find('=');
         const std::string key = trim(line.substr(0, eq)), value = eq == std::string::npos ? "" : trim(line.substr(eq + 1));
+        if (hud_key(key))
+            continue;
         const bool known = std::find_if(std::begin(kMapStateKeys), std::end(kMapStateKeys),
                                         [&](const char *k) { return key == k; }) != std::end(kMapStateKeys);
-        if (!known || !valid(key, value) || !cfg->set_pair(key + "=" + value, &err)) {
+        if (!known || !valid(value) || !cfg->set_pair(key + "=" + value, &err)) {
             log_warn("%s: \"%s\" left out", path.c_str(), trim(line).c_str());
             continue;
         }

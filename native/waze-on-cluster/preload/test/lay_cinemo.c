@@ -75,7 +75,8 @@ static int show(void *self, const char *url, const char *uuid) {
     note("[0x%p]->ShowUI()");
     fprintf(stderr, "show %s %s\n", !strcmp(uuid, UUID) ? "cluster" : "other", url);
     const char *env = getenv("WOC_TEST_LAY");
-    if (env && !strcmp(env, "refuse-page") && strstr(url, "showETA")) return 5;
+    if (env && !strcmp(env, "refuse-page") && strstr(url, "showETA=yes")) return 5;
+    if (env && !strcmp(env, "refuse-speed") && strstr(url, "showSpeedLimit")) return 5;
     return 0;
 }
 static int set_callbacks(void *self, void *ctx, const void *cb) {

@@ -11,8 +11,6 @@ void define_keys(cld::Config *cfg)
     cfg->define("drm_device", "/dev/dri/renderD128");
     cfg->define("tex_size", "1088x480");
     cfg->define("src_crop", "");
-    cfg->define("id8_tex_size", "612x352");
-    cfg->define("id8_src_crop", "1920x900:48,58,1376,790");
     cfg->define("map_rect", "");
     cfg->define("dirty_threshold", "8");
     cfg->define("dirty_settle_ms", "1000");
@@ -44,15 +42,12 @@ void define_keys(cld::Config *cfg)
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");
     cfg->define("features_file", "/var/opt/waze-on-cluster/features.conf");
     cfg->define("cluster", "1");
-    cfg->define("hud", "0");
-    cfg->define("hud_fps", "10");
-    cfg->define("hud_width_pct", "0");
-    cfg->define("hud_offset_x", "0");
-    cfg->define("hud_offset_y", "0");
-    cfg->define("hud_keep_shown", "0");
-    cfg->define("hud_scale_down", "1");
-    cfg->define("hud_round_corners", "1");
-    cfg->define("hud_black_background", "1");
+    /* The speed limit sign (speed_choice.h), the car's picture
+     * (car_picture.h) and the app's choices for both (extras_setting.h). */
+    cfg->define("speed_limit", "auto");
+    cfg->define("car_picture", "1");
+    cfg->define("car_picture_file", "/var/opt/waze-on-cluster/current/car.pam");
+    cfg->define("extras_state_file", "/var/opt/waze-on-cluster/state/extras.state.conf");
     cfg->define("render_socket", "/dev/shm/cluster-render/render.sock");
     cfg->define("log_file", "/var/opt/waze-on-cluster/log/waze-on-cluster.log");
     cfg->define("log_file_kb", "512");

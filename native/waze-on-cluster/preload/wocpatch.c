@@ -1476,6 +1476,7 @@ static void guidance_init(void) {
 
 #define KF_DIR "/run/waze-on-cluster/keyframe"
 #define KF_NAME "request"
+#define KF_PAGE "page"         /* what the render wants on the phone's page */
 #define KF_SCAN 0x100
 #define KF_STR 256
 #define KF_FORCE_MS 1500
@@ -1526,8 +1527,16 @@ static char kf_show_url[KF_STR], kf_show_uuid[KF_STR], kf_uuid[KF_STR], kf_url[K
  * own URL for both a return to the map and a replay on stream recovery. */
 static const char map_url[] = "maps:/car/instrumentcluster/map";
 static const char phone_url[] = "maps:/car/instrumentcluster?showETA=yes";
+/* Both again with the speed limit sign asked for (PATCH.md "The speed limit
+ * sign"): the phone's card and the sign, and the map and the sign alone. */
+static const char both_url[] = "maps:/car/instrumentcluster?showETA=yes&showSpeedLimit=yes";
+static const char sign_url[] = "maps:/car/instrumentcluster/map?showETA=no&showSpeedLimit=yes";
 static char lay_uuid[KF_STR];   /* under kf_lock while the cluster's areas are declared */
 static int lay_map_started, lay_phone_page;
+/* Under kf_lock too: what the wide area's page has, as the render says it
+ * (KF_PAGE; without its file the phone's card and no sign), and whether the
+ * phone refused a page with the sign (not asked for again). */
+static int page_sign, page_card = 1, page_sign_off;
 
 /* One line on stderr: "wocpatch: <what>: " and the text. errno is kept. */
 static void vsay(const char *what, const char *fmt, va_list ap) {
@@ -1577,10 +1586,25 @@ static int kf_uuid_shaped(const char *s) {
 }
 
 static void lay_event(char c);
+static void page_read(void);
+/* The page the cluster's map is on, with kf_lock held. */
+static const char *page_url(void) {
+    if (!lay_phone_page) return map_url;
+    if (page_sign && !page_sign_off) return page_card ? both_url : sign_url;
+    return page_card ? phone_url : map_url;
+}
 /* carplay can throw on a ShowUI error. Give its own URL the same chance
- * it would have had without the optional page. */
-static int show_page(kf_show_fn show, void *self, const char *url, const char *uuid, int full) {
-    if (full) {
+ * it would have had without the optional page: page instead of url, without
+ * the sign when the phone refuses one with it, then url itself. */
+static int show_page(kf_show_fn show, void *self, const char *url, const char *uuid, const char *page) {
+    if (page == both_url || page == sign_url) {
+        int r = show(self, page, uuid);
+        if (!r) return 0;
+        kf_say("ShowUI with the speed limit sign returned 0x%x: going on without it", (unsigned)r);
+        if (r != 0xd) { lock(&kf_lock); page_sign_off = 1; unlock(&kf_lock); }
+        page = page == both_url ? phone_url : NULL;
+    }
+    if (page == phone_url) {
         int r = show(self, phone_url, uuid);
         if (!r) return 0;
         kf_say("ShowUI for the phone's card returned 0x%x: using the map alone", (unsigned)r);
@@ -1592,18 +1616,18 @@ static int show_page(kf_show_fn show, void *self, const char *url, const char *u
 /* ICinemoCarPlay's ShowUI and ForceKeyframe, as carplay calls them. */
 static int kf_show_call(void *self, const char *url, const char *uuid) {
     char u[KF_STR], id[KF_STR];
-    int full = 0;
+    const char *page = NULL;
     if (kf_take(u, url) == 0 && kf_take(id, uuid) == 0 && kf_uuid_shaped(id)) {
         lock(&kf_lock);
         memcpy(kf_show_url, u, sizeof u);
         memcpy(kf_show_uuid, id, sizeof id);
         if (!strcmp(id, lay_uuid)) {
             lay_map_started = !strcmp(u, map_url);
-            full = lay_map_started && lay_phone_page;
+            page = lay_map_started ? page_url() : NULL;
         }
         unlock(&kf_lock);
     }
-    return show_page((kf_show_fn)orig_of(*(void ***)self)[kf_show], self, url, uuid, full);
+    return show_page((kf_show_fn)orig_of(*(void ***)self)[kf_show], self, url, uuid, page);
 }
 static int kf_force_call(void *self, const char *uuid) {
     char id[KF_STR];
@@ -1795,7 +1819,7 @@ static void kf_request(void) {
     lock(&kf_lock);
     memcpy(uuid, kf_uuid, sizeof uuid);
     memcpy(url, kf_url, sizeof url);
-    int full = lay_phone_page && !strcmp(uuid, lay_uuid) && !strcmp(url, map_url);
+    const char *page = !strcmp(uuid, lay_uuid) && !strcmp(url, map_url) ? page_url() : NULL;
     unlock(&kf_lock);
     if (!orig || !uuid[0]) {
         if (!said_kf_none) kf_say("request %lu: carplay has not started the cluster stream: nothing asked", seq);
@@ -1805,10 +1829,10 @@ static void kf_request(void) {
     said_kf_none = 0;
     long now = kf_now();
     if (showui && url[0] && (!kf_shown || now - kf_show_at >= KF_SHOWUI_MS)) {
-        int r = show_page((kf_show_fn)orig[kf_show], obj, url, uuid, full);
+        int r = show_page((kf_show_fn)orig[kf_show], obj, url, uuid, page);
         kf_shown = 1;
         kf_show_at = now;
-        kf_say("request %lu: ShowUI(\"%s\", \"%s\") returned 0x%x", seq, full ? phone_url : url, uuid, (unsigned)r);
+        kf_say("request %lu: ShowUI(\"%s\", \"%s\") returned 0x%x", seq, page ? page : url, uuid, (unsigned)r);
     }
     if (kf_forced && now - kf_force_at < KF_FORCE_MS) return;
     int r = ((kf_force_fn)orig[kf_force])(obj, uuid);
@@ -1829,11 +1853,12 @@ static int kf_retry(void *data) {
     if (kf_add() < 0) return 1;
     kf_retrying = 0;
     kf_say("watching %s", kf_dir);
+    page_read();
     return 0;
 }
 static int kf_io(void *chan, int cond, void *data) {
     char buf[2048] __attribute__((aligned(8)));
-    int hit = 0, gone = 0;
+    int hit = 0, gone = 0, page = 0;
     (void)chan;
     (void)data;
     if (!kf_main) {
@@ -1851,10 +1876,14 @@ static int kf_io(void *chan, int cond, void *data) {
         for (ssize_t i = 0; i + (ssize_t)sizeof(struct inotify_event) <= n;) {
             const struct inotify_event *e = (const struct inotify_event *)(buf + i);
             if (e->wd == kf_wd && (e->mask & IN_IGNORED)) gone = 1;
-            else if (e->wd == kf_wd && (e->mask & (IN_CLOSE_WRITE | IN_MOVED_TO)) && e->len && strcmp(e->name, KF_NAME) == 0) hit = 1;
+            else if (e->wd == kf_wd && (e->mask & (IN_CLOSE_WRITE | IN_MOVED_TO)) && e->len) {
+                if (strcmp(e->name, KF_NAME) == 0) hit = 1;
+                else if (strcmp(e->name, KF_PAGE) == 0) page = 1;
+            }
             i += (ssize_t)(sizeof *e + e->len);
         }
     }
+    if (page) page_read();
     if (hit) kf_request();
     if (gone) {
         kf_wd = -1;
@@ -1879,6 +1908,7 @@ static void kf_watch_start(void) {
     }
     if (kf_add() >= 0) {
         kf_say("on: ForceKeyframe slot %d, ShowUI slot %d; watching %s", kf_force, kf_show, kf_dir);
+        page_read();
         return;
     }
     kf_say("on: ForceKeyframe slot %d, ShowUI slot %d; %s is not there (%s), looked for every %d s", kf_force, kf_show, kf_dir,
@@ -2671,16 +2701,48 @@ static void lay_active(unsigned long seq, unsigned index, int r) {
 
 /* A live switch needs ShowUI as well as UpdateViewArea. Before carplay
  * starts the stream, its first ShowUI will supply the selected page. */
+static void lay_show(void *obj, void **orig, const char *uuid, const char *page) {
+    int r = show_page((kf_show_fn)orig[kf_show], obj, map_url, uuid, page);
+    lay_say("ShowUI(\"%s\", \"%s\") returned 0x%x", page, uuid, (unsigned)r);
+}
 static void lay_page(void *obj, void **orig, const char *uuid, int phone) {
     if (obj != __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE)) return;
     lock(&kf_lock);
-    int send = lay_map_started && lay_phone_page != phone;
+    const char *was = page_url();
     lay_phone_page = phone;
+    const char *page = page_url();
+    int send = lay_map_started && page != was;
     unlock(&kf_lock);
-    if (send) {
-        int r = show_page((kf_show_fn)orig[kf_show], obj, map_url, uuid, phone);
-        lay_say("ShowUI(\"%s\", \"%s\") returned 0x%x", phone ? phone_url : map_url, uuid, (unsigned)r);
+    if (send) lay_show(obj, orig, uuid, page);
+}
+
+/* The render's word on the page, "page <sign> <card>": kept for the pages
+ * carplay starts, and the page shown again where that changes it, on
+ * carplay's main thread. */
+static void page_read(void) {
+    char path[PATH_MAX_ + sizeof KF_PAGE + 1], text[32], uuid[KF_STR], tail = 0;
+    size_t len;
+    int sign, card;
+    snprintf(path, sizeof path, "%s/%s", kf_dir, KF_PAGE);
+    if (read_file(path, text, sizeof text - 1, &len) < 0) return;
+    text[len] = 0;
+    if (sscanf(text, "page %1d %1d%c", &sign, &card, &tail) != 3 || tail != '\n' || (sign | card) & ~1) {
+        static int said;
+        if (!said) kf_say("%s is not \"page <sign> <card>\": nothing changed", path);
+        said = 1;
+        return;
     }
+    lock(&kf_lock);
+    const char *was = page_url();
+    page_sign = sign;
+    page_card = card;
+    const char *page = page_url();
+    int send = lay_map_started && page != was;
+    memcpy(uuid, lay_uuid, sizeof uuid);
+    unlock(&kf_lock);
+    void *obj = __atomic_load_n(&kf_obj, __ATOMIC_ACQUIRE), **vt = NULL;
+    void **orig = obj && safe_copy(&vt, obj, sizeof vt) == 0 ? orig_of(vt) : NULL;
+    if (send && orig && uuid[0]) lay_show(obj, orig, uuid, page);
 }
 
 /* A select request, on carplay's main thread. */

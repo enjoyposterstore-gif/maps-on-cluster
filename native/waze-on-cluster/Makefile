@@ -60,6 +60,7 @@ VERSION := $(shell sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' component.json)
 # geometry, and the shared renderer's client.
 WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.cpp src/alt_screen.cpp src/map_feed.cpp src/map_feeds.cpp src/atlas_scale.cpp src/control.cpp src/h264_source.cpp \
           src/guide_setting.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/turn_card_setting.cpp \
+          src/speed_sign.cpp src/speed_sign_data.cpp src/screen_speed.cpp src/speed_choice.cpp src/extras_setting.cpp src/car_picture.cpp \
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
@@ -81,7 +82,7 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/arrival_test \
 		$(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
-		$(BUILD)/host/picture_pace_test $(BUILD)/host/aa_relays_test $(BUILD)/host/keys_test
+		$(BUILD)/host/picture_pace_test $(BUILD)/host/speed_sign_test $(BUILD)/host/screen_speed_test $(BUILD)/host/speed_choice_test $(BUILD)/host/car_picture_test $(BUILD)/host/aa_relays_test $(BUILD)/host/keys_test
 # The control socket (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
 # (make test-x86).
 LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test)
@@ -178,6 +179,9 @@ test-cpp: $(CPP_TESTS)
 run-rtp_h264: $(BUILD)/host/rtp_h264_test
 	$(BUILD)/host/rtp_h264_test test/data/stream15_start.rtp
 
+run-screen_speed: $(BUILD)/host/screen_speed_test
+	$(BUILD)/host/screen_speed_test $(BUILD)/host/screen_speed
+
 run-%: $(BUILD)/host/%_test
 	$(BUILD)/host/$*_test
 
@@ -227,8 +231,10 @@ CR_CORE = $(filter-out $(addprefix $(CR)/src/,main.cpp settings.cpp graph_ramses
 # Each of its sources compiles once, with its header dependencies.
 OBJ      = $(BUILD)/host/obj
 HOST_FLAGS = $(filter-out -g,$(CXXFLAGS)) -Isrc -Iabi/include -I$(KIT) -I$(CR)/include -I$(CR) -I$(CR)/src -isystem $(CR)/dcsm/third_party/vsomeip/interface
-MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/atlas_scale.cpp src/freeze_watch.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
+MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/speed_sign.cpp src/speed_sign_data.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/atlas_scale.cpp src/freeze_watch.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
            $(CR)/src/log.cpp
+
+CAR_SRC  = test/car_picture_test.cpp src/car_picture.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) $(CR)/src/log.cpp
 
 # objects of sources in this tree under <dir>/, of the shared renderer's under <dir>/cr/
 objs = $(foreach s,$(1),$(if $(filter $(CR)/%,$(s)),$(patsubst $(CR)/%.cpp,$(2)/cr/%.o,$(s)),$(patsubst %.cpp,$(2)/%.o,$(s))))
@@ -267,6 +273,10 @@ $(eval $(call host_test,decoder,$(DEC_SRC)))
 $(eval $(call host_test,video_producer,$(VP_SRC)))
 $(eval $(call host_test,layout_sw,$(LSW_SRC),-ldl))
 $(eval $(call host_test,map_feed,$(MF_SRC)))
+$(eval $(call host_test,car_picture,$(CAR_SRC)))
+$(eval $(call host_test,speed_sign,test/speed_sign_test.cpp src/speed_sign.cpp src/speed_sign_data.cpp))
+$(eval $(call host_test,screen_speed,test/screen_speed_test.cpp src/screen_speed.cpp src/speed_sign.cpp src/speed_sign_data.cpp $(CR)/src/log.cpp))
+$(eval $(call host_test,speed_choice,test/speed_choice_test.cpp src/speed_choice.cpp src/extras_setting.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,rtp_h264,test/rtp_h264_test.cpp src/rtp_h264.cpp src/nal_reader.cpp))
 $(eval $(call host_test,udp_probe,test/udp_probe_test.cpp src/framing_probe.cpp))
 $(eval $(call host_test,stream_health,test/stream_health_test.cpp src/stream_health.cpp $(CR)/src/log.cpp))

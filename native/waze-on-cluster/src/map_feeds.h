@@ -87,6 +87,9 @@ public:
     void set_turn_card(bool on, bool top);
     void set_maneuver(const Maneuver &m);
     const Maneuver &maneuver() const { return maneuver_; }
+    /* The limit on the sign over the cluster's map (speed_sign.h), 0: no
+     * sign. Kept for a cluster feed made later. */
+    void set_speed_limit(int limit);
 
     /* For poll(): each feed's renderer socket and scale-worker wakeup fd, appended. */
     size_t poll_fds(std::vector<pollfd> *fds) const;
@@ -144,6 +147,7 @@ private:
     void feed_hud(int64_t now_ms);
     /* The card the settings and the manoeuvre make, to the cluster's feed. */
     void send_card();
+    void send_sign();
 
     FeedConfig base_;
     unsigned hud_fps_;
@@ -159,6 +163,8 @@ private:
     bool card_on_ = false, card_top_ = false;
     Maneuver maneuver_;
     std::vector<uint8_t> card_;
+    int speed_limit_ = 0;
+    std::vector<uint8_t> sign_;
 };
 
 }  // namespace woc

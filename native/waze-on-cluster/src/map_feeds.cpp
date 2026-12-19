@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "log.h"
+#include "speed_sign.h"
 
 namespace woc {
 
@@ -49,6 +50,7 @@ void MapFeeds::follow()
             cluster_->set_frame_size(frame_w_, frame_h_);
             cluster_->set_stream(live_, frozen_, picture_);
             send_card();
+            send_sign();
             if (hud_ && hud_->latest(&copy_))
                 cluster_->hold(&copy_, id_);
         } else {
@@ -145,6 +147,22 @@ void MapFeeds::set_maneuver(const Maneuver &m)
         return;
     maneuver_ = m;
     send_card();
+}
+
+void MapFeeds::set_speed_limit(int limit)
+{
+    if (limit == speed_limit_)
+        return;
+    speed_limit_ = limit;
+    if (limit)
+        render_speed_sign(limit, &sign_);
+    send_sign();
+}
+
+void MapFeeds::send_sign()
+{
+    if (cluster_)
+        cluster_->set_sign(speed_limit_ ? &sign_ : nullptr, kSpeedSignW, kSpeedSignH, kSpeedSignX, kSpeedSignY);
 }
 
 void MapFeeds::send_card()

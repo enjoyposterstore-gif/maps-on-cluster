@@ -55,6 +55,14 @@ int main()
     ok("the turn card at the top by default", defaults.str("turn_card") == "top");
     ok("the hooks' socket where patch/inmem.js names it", defaults.str("guidance_socket") == "/run/waze-on-cluster/guidance.sock" &&
                                                               shipped.str("guidance_socket") == defaults.str("guidance_socket"));
+    ok("the speed limit sign automatic, the car's picture on, as shipped and by default",
+       shipped.str("speed_limit") == "auto" && defaults.str("speed_limit") == "auto" && shipped.str("car_picture") == "1" &&
+           defaults.str("car_picture") == "1");
+    bool hud = false;
+    const cld::Config shared;   /* the renderer's own keys, every client's */
+    for (const auto &kv : defaults.values())
+        hud = hud || (kv.first.compare(0, 3, "hud") == 0 && !shared.values().count(kv.first));
+    ok("no setting puts the map on the HUD", !hud);
     std::string bad;
     ok("an undefined key is still refused", !defaults.set_pair("no_such_key=1", &bad) && !bad.empty());
 

@@ -122,6 +122,7 @@
 #include "../src/map_feed.h"
 #include "src/log.h"
 #include "../src/map_feeds.h"
+#include "../src/speed_sign.h"
 #include "../src/id8_hud.h"
 #include "../src/atlas_scale.h"
 
@@ -1985,6 +1986,120 @@ static void turn_card()
        !card_layer(&r) && !r.feed->card_drawn() && r.st().state == "showing");
 }
 
+/* The speed limit sign (MapFeed::set_sign): an image layer of its own beside
+ * the turn card's, each coming, changing and going without the other. */
+static std::vector<const crs::Layer *> images(Rig *r)
+{
+    std::vector<const crs::Layer *> out;
+    for (const crs::Layer *l : r->svc->compositor().layers())
+        if (std::string(l->kind()) == "image") out.push_back(l);
+    return out;
+}
+
+static void speed_sign()
+{
+    const std::vector<uint8_t> f = atlas(22);
+    Rig r;
+    r.pump(1500, &f);
+    std::vector<uint8_t> sign, other;
+    render_speed_sign(35, &sign);
+    render_speed_sign(45, &other);
+    r.feed->set_sign(&sign, kSpeedSignW, kSpeedSignH, kSpeedSignX, kSpeedSignY);
+    r.pump(500, &f);
+    std::vector<const crs::Layer *> l = images(&r);
+    ok("speed sign: a layer over the map, right of its middle, shown, the map still showing",
+       l.size() == 1 && l[0]->params.visible && l[0]->params.rect.x == kSpeedSignX && l[0]->params.rect.y == kSpeedSignY &&
+           l[0]->params.rect.w == (int)kSpeedSignW && l[0]->params.rect.h == (int)kSpeedSignH && r.st().state == "showing" &&
+           r.feed->sign_drawn() && !r.feed->card_drawn());
+    ok("speed sign: inside what the cluster shows of the map, clear of the card on top and below",
+       kSpeedSignX >= 306 && kSpeedSignX + (int)kSpeedSignW <= 782 && kSpeedSignY >= kTurnCardTopY + (int)kTurnCardH &&
+           kSpeedSignY + (int)kSpeedSignH <= kTurnCardBottomY);
+    ok("speed sign: it neither asks for nor holds the slot or BMW's turn box",
+       l.size() == 1 && !l[0]->params.contend && l[0]->params.guide_hold && l[0]->params.yield);
+    Maneuver m;
+    m.kind = Maneuver::Right;
+    m.distance = "1 mi";
+    std::vector<uint8_t> card;
+    render_turn_card(m, &card);
+    r.feed->set_card(&card, kTurnCardW, kTurnCardH, kTurnCardX, kTurnCardTopY);
+    r.feed->set_sign(&other, kSpeedSignW, kSpeedSignH, kSpeedSignX, kSpeedSignY);
+    r.pump(1000, &f);
+    bool has_card = false, has_sign = false;
+    for (const auto &kv : r.gpu.graph("map")->shown.buffers) {
+        has_card = has_card || kv.second.px == card;
+        has_sign = has_sign || kv.second.px == other;
+    }
+    ok("speed sign: the turn card beside it, and another limit in its place", images(&r).size() == 2 && has_card && has_sign);
+    r.feed->set_card(nullptr, 0, 0, 0, 0);
+    r.pump(300, &f);
+    ok("speed sign: stays when the card goes", images(&r).size() == 1 && r.feed->sign_drawn() && !r.feed->card_drawn());
+    r.feed->set_stream(true, false, Picture::Blank);
+    r.pump(300, &f);
+    ok("speed sign: gone with the map", images(&r).empty() && !r.feed->sign_drawn());
+    r.feed->set_stream(true, false, Picture::Shown);
+    r.pump(1500, &f);
+    ok("speed sign: back with the map", images(&r).size() == 1 && r.feed->sign_drawn());
+    r.feed->set_sign(nullptr, 0, 0, 0, 0);
+    r.pump(300, &f);
+    ok("speed sign: cleared, no layer, the map still showing", images(&r).empty() && r.st().state == "showing");
+}
+
+/* The speed limit through MapFeeds, as the service sets it: its sign on the
+ * cluster's map, and on the map of a feed made later. */
+static void speed_limit_kept()
+{
+    const std::vector<uint8_t> f = atlas(23);
+    Rig b(false, 6000, true, true, true);
+    b.feed.reset();
+    b.start();
+    FeedConfig fc;
+    fc.socket = b.path;
+    fc.video.level_bits = 0;
+    MapFeeds feeds(fc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare, sign35, sign50;
+    const auto pump = [&](int64_t ms) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (t % 65 == 0 && feeds.wants_frames()) {
+                spare = f;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !(feeds.cluster() && feeds.cluster()->wants_write()))
+                    break;
+            }
+        }
+    };
+    const auto drawn = [&](const std::vector<uint8_t> &px) {
+        for (const auto &kv : b.gpu.graph("map")->shown.buffers)
+            if (kv.second.px == px) return true;
+        return false;
+    };
+    render_speed_sign(35, &sign35);
+    render_speed_sign(50, &sign50);
+    feeds.set_speed_limit(35);
+    pump(2000);
+    ok("speed limit: its sign on the cluster's map", feeds.cluster()->sign_drawn() && drawn(sign35));
+    feeds.set_speed_limit(50);
+    pump(500);
+    ok("speed limit: another in its place", drawn(sign50) && !drawn(sign35));
+    feeds.set_bmw_route(true);
+    pump(500);
+    feeds.set_bmw_route(false);
+    pump(2000);
+    ok("speed limit: there again on the map back after BMW's route", feeds.cluster()->sign_drawn() && drawn(sign50));
+    feeds.set_speed_limit(0);
+    pump(300);
+    ok("speed limit: none, no sign", !feeds.cluster()->sign_drawn());
+}
+
 int main()
 {
     layout_frames();
@@ -2003,6 +2118,8 @@ int main()
     hud_layout_part();
     unseen_map();
     turn_card();
+    speed_sign();
+    speed_limit_kept();
     Rig r;
     r.pump(100);
     const crs::Layer *l = r.map_layer();

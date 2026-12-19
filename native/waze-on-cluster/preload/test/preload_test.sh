@@ -423,7 +423,7 @@ lplan() {   # lplan <file> [<library build-id>]: a plan for layouts.c with the l
 }
 lrun() {    # lrun <plan> <layouts.c's args after its folder>
     p=$1; shift
-    rm -rf "$LW"; mkdir -p "$LW/cat" "$W/kf"; [ -n "${LNORUN:-}" ] || mkdir "$LW/run"
+    rm -rf "$LW" "$W/kf/page"; mkdir -p "$LW/cat" "$W/kf"; [ -n "${LNORUN:-}" ] || mkdir "$LW/run"
     : > "$W/result"
     keydir=$W/kf; [ -z "${LNOKEY:-}" ] || keydir=disabled
     WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$keydir LD_PRELOAD=$LIB "$LAY" "$LW" "$@" 2> "$W/err"
@@ -475,6 +475,35 @@ echo "$out" | grep -q 'areas 2 px 1920x720' && ! grep -q 'woc/phone' "$LW/run/ca
 out=$(lrun "$W/pl" 500 "100:ev=i" "150:ev=f" "300:ev=i" "350:ev=f")
 echo "$out" | grep -q 'sir 2 areas 2 px 1920x720' && ! grep -q 'woc/phone' "$LW/run/carplay.session" \
     && ok "layouts: a phone refusing the full page keeps the map and panel" || bad "layouts phone refusal: '$out' $(cat "$W/err")"
+
+# The speed limit sign: the render asks for it on the phone's page (page
+# <sign> <cards>), in the wide area.
+speedurl='maps:/car/instrumentcluster/map?showETA=no&showSpeedLimit=yes'
+bothurl='maps:/car/instrumentcluster?showETA=yes&showSpeedLimit=yes'
+out=$(lrun "$W/pl" 1100 "50:ev=i" "100:ev=s" "150:map" "200:page=page 1 0" "300:req=select 1 2" "400:page=page 1 1" "500:page=page 0 1" "600:page=page 1 0" "700:recover" "800:req=select 2 0" "900:page=page 0 0")
+[ "$(grep '^show ' "$W/err")" = "show cluster $mapurl
+show cluster $speedurl
+show cluster $bothurl
+show cluster $phoneurl
+show cluster $speedurl
+show cluster $speedurl
+show cluster $mapurl" ] \
+    && ok "page: the sign asked for with and without the phone's card, only in the wide area, once a change, the same again on recovery" || bad "page: '$out' $(cat "$W/err")"
+out=$(lrun "$W/pl" 500 "20:page=page 1 0" "50:req=select 1 2" "100:ev=i" "150:ev=s" "250:map")
+[ "$(grep '^show ' "$W/err")" = "show cluster $speedurl" ] \
+    && ok "page: asked for before the stream starts: the first ShowUI has the sign" || bad "page first: '$out' $(cat "$W/err")"
+out=$(export WOC_TEST_LAY=refuse-speed; lrun "$W/pl" 800 "50:ev=i" "100:ev=s" "150:map" "200:page=page 1 0" "300:req=select 1 2" "400:page=page 1 1" "500:page=page 1 0")
+[ "$(grep '^show ' "$W/err")" = "show cluster $mapurl
+show cluster $speedurl
+show cluster $mapurl
+show cluster $phoneurl
+show cluster $mapurl" ] && grep -q 'woc/phone' "$LW/run/carplay.session" \
+    && ok "page: the sign refused: carplay's own page at once, not asked for again, the phone's card still there" || bad "page refused: '$out' $(cat "$W/err")"
+out=$(lrun "$W/pl" 600 "50:ev=i" "100:ev=s" "150:map" "200:page=page 2 0" "250:page=speed" "300:page=page 1" "400:req=select 1 2")
+[ "$(grep '^show ' "$W/err")" = "show cluster $mapurl
+show cluster $phoneurl" ] && ok "page: a text that is no page wanted changes nothing" || bad "page text: '$out' $(cat "$W/err")"
+out=$(lrun "$W/pl" 500 "50:ev=i" "100:ev=s" "150:app" "200:req=select 1 2" "300:page=page 1 0")
+[ "$(grep '^show ' "$W/err")" = "show cluster app:/cluster" ] && ok "page: another page on the cluster is left alone" || bad "page another app: '$out' $(cat "$W/err")"
 
 out=$(lrun "$W/pl" 300 "0:cat=$CAT"; echo; cat "$LW/run/carplay.session")
 case "$out" in *"sir 2 areas 5 px 1920x720"*"$MAPA $PANA [1632x720+0+0 safe 1000x560+316+80] $PHONEA"*) \

@@ -19,8 +19,10 @@
  * for newlines; `cat=-` removes it), `sir` carplay's info again (`sirt`:
  * from another thread), `bind` and `unbind` the view socket, `map` the
  * cluster stream's start, `app` another URL on the cluster, `main`
- * a ShowUI on the other display and
- * `recover` the render's request to replay the cluster URL. It prints
+ * a ShowUI on the other display,
+ * `recover` the render's request to replay the cluster URL and
+ * `page=<text>` what the render wants on the phone's page, beside that
+ * request. It prints
  *
  *   ret <SetInitialInfoResponse's result> cb <i> <s> <f> <stand-in's line>
  *   view <each datagram received, `|` between>
@@ -83,6 +85,12 @@ static int run_step(void *data) {
         snprintf(path, sizeof path, "%s/request", getenv("WOC_KEYFRAME_DIR"));
         FILE *f = fopen(path, "w");
         if (f) { fputs("showui 1\n", f); fclose(f); }
+    }
+    else if (strncmp(s->text, "page=", 5) == 0) {
+        snprintf(path, sizeof path, "%s/page", getenv("WOC_KEYFRAME_DIR"));
+        snprintf(tmp, sizeof tmp, "%s.tmp", path);
+        FILE *f = fopen(tmp, "w");
+        if (f) { fprintf(f, "%s\n", s->text + 5); fclose(f); rename(tmp, path); }
     }
     else if (strcmp(s->text, "sir") == 0) sir();
     else if (strcmp(s->text, "sirt") == 0) {

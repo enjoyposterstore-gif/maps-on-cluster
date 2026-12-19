@@ -220,9 +220,13 @@ public:
      * where the picture is shown at its size (not hosted, not scaled, not
      * the HUD); that layer never asks for or holds the slot or BMW's turn
      * box. Pixels that differ from the last card's go as one rectangle. */
-    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
-    /* The card has a layer (for the tests and the status). */
-    bool card_drawn() const { return card_layer_ != 0; }
+    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y) { set_overlay(&card_, rgba, w, h, x, y); }
+    /* The speed limit sign (speed_sign.h), beside the card, under the same
+     * rules. */
+    void set_sign(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y) { set_overlay(&sign_, rgba, w, h, x, y); }
+    /* Each has a layer (for the tests and the status). */
+    bool card_drawn() const { return card_.layer != 0; }
+    bool sign_drawn() const { return sign_.layer != 0; }
     const std::string &target() const { return cfg_.target; }
     /* The HUD map's size (FeedConfig::hud_width_pct), applied at once to a
      * map on the HUD. */
@@ -353,9 +357,23 @@ private:
     /* Unseen: a repeat when one is due, so the layer never stalls. */
     void keep_layer(int64_t now_ms);
     int64_t keep_every_ms() const;
-    /* The card's layer made, moved, shown, hidden or dropped to match the
-     * card set and the map's layer. */
-    void sync_card();
+    /* A picture over the map: as set, its layer (0: none) and the layer's
+     * options as last sent. */
+    struct Overlay {
+        explicit Overlay(const char *n) : name(n) {}
+        const char *name;
+        std::vector<uint8_t> px;
+        unsigned w = 0, h = 0;
+        int x = 0, y = 0;
+        bool refused = false;   /* the renderer refused its layer: none until it is set again */
+        uint32_t layer = 0;
+        cr::LayerOptions lo;
+    };
+    void set_overlay(Overlay *o, const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
+    /* Its layer made, moved, shown, hidden or dropped to match the picture
+     * set and the map's layer. */
+    void sync_overlay(Overlay *o);
+    void sync_overlays();
 
     FeedConfig cfg_;
     uint32_t tex_w_, tex_h_;   /* the texture's size: frames of another are a layout's */
@@ -377,13 +395,7 @@ private:
     void remake_layer();
     uint32_t layer_ = 0;
     cr::LayerOptions lo_;   /* the layer's options as last sent */
-    /* the turn card as set, its layer (0: none) and its options as last sent */
-    std::vector<uint8_t> card_px_;
-    unsigned card_w_ = 0, card_h_ = 0;
-    int card_x_ = 0, card_y_ = 0;
-    bool card_refused_ = false;   /* the renderer refused its layer: none until the card is set again */
-    uint32_t card_layer_ = 0;
-    cr::LayerOptions card_lo_;
+    Overlay card_{"turn card"}, sign_{"speed sign"};
     bool show_due_ = false;   /* visible once the frame waiting has gone */
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */

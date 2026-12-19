@@ -4,18 +4,17 @@
  * and the tool (README.md "Using it").
  *
  *   owner -> tool  {"cmd":"cluster","on":"0"|"1"}  the map on the cluster off or on
- *                  {"cmd":"hud","on":"0"|"1"}  the map on the HUD off or on
- *                  {"cmd":"hud","hud_width_pct":"0"|"20".."100"}  the HUD map's size
- *                  {"cmd":"hud","hud_x":"-800".."800","hud_y":...}  where it is, from the centre
- *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
  *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
  *                  {"cmd":"turn_card","mode":"off"|"bottom"|"top"|"phone"}  the turn card (turn_card_setting.h)
+ *                  {"cmd":"speed","mode":"off"|"auto"|"screen"|"phone"}  the speed limit sign (speed_choice.h)
+ *                  {"cmd":"car","on":"0"|"1"}  the car's picture while no map is there (car_picture.h)
  *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...}  what the card shows
  *                  (turn_card.h's kinds; "exit": a roundabout's, in degrees); kind "none": nothing
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
- *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
- *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,
- *                   "turn_card":"off"|"bottom"|"top","carplay_card":0|1}
+ *                   "cluster":0|1,"turn_card":"off"|"bottom"|"top","carplay_card":0|1,
+ *                   "speed_limit":"off"|"auto"|"screen"|"phone","speed":...,
+ *                   "speed_source":"off"|"no_map"|"none"|"screen"|"phone",
+ *                   "car_picture":0|1,"car_shown":0|1,"car_error":...}
  *                  carplay_card only when the phone's full layout is available; 1 turns the overlay off
  *                  {"ev":"log","line":...}
  *
