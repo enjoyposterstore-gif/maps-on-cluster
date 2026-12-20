@@ -118,4 +118,4 @@ function writer(dir, log) {
     };
 }
 
-module.exports = { FILE: FILE, MAX_REASON: MAX_REASON, reason: reason, entry: entry, parse: parse, writer: writer };
+module.exports = { FILE: FILE, MAX_REASON: MAX_REASON, reason: reason, entry: entry, parse: parse, writer: writer, toolVersion: toolVersion };

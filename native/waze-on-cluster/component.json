@@ -79,6 +79,11 @@
       "mode": "0644"
     },
     {
+      "path": "carplay_check.js",
+      "from": "patch/carplay_check.js",
+      "mode": "0644"
+    },
+    {
       "path": "safe_area.js",
       "from": "patch/safe_area.js",
       "mode": "0644"

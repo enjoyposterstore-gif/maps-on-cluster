@@ -228,6 +228,7 @@ var record = require('./patch_record.js');
 var wifiBand = require('./wifi_band.js');
 var inmem = require('./inmem.js');
 var patchReport = require('./patch_report.js');
+var carplayCheck = require('./carplay_check.js');
 var layoutsMod = require('./layouts.js');
 var claimsMod = require('./layout_claims.js');
 
@@ -987,20 +988,57 @@ function patcherRead(args, low, ms, cb) {
     return cp.execFile(c[0], c[1], { timeout: tmo(low ? Math.max(ms, LOW_TIMEOUT_MS) : ms) }, cb);
 }
 
+/* The patcher's answers about carplay, kept while nothing they were read
+ * from changed (carplay_check.js): status reads carplay and what an earlier
+ * release left beside it, overlay carplay and the plan. */
+var CHECK_FILE = path.join(STATE_DIR, 'carplay-check.json');
+function checkKey(which) {
+    var files = [PATCHER, path.join(HERE, 'carplay_locate.js'), TARGET].concat(which === 'overlay' ? [inmem.paths('carplay').plan]
+        : [TARGET + '.woc-orig', TARGET + '.woc-orig.json', record.recordPath(TARGET)]);
+    return [patchReport.toolVersion(HERE), headUnit.generation(), headUnit.refused() || '-', carplayCheck.stats(files)].join('|');
+}
+/* `carplay_patch.js which args`, or what it answered for the same files,
+ * with the coding as it is now. verify: run it whatever is kept. */
+function checkRead(which, args, low, verify, cb) {
+    var key = checkKey(which), kept = verify ? null : carplayCheck.get(CHECK_FILE, which, key);
+    if (kept !== null && which === 'overlay') { cb(null, kept, ''); return; }
+    if (kept !== null) {
+        var coding = require('./coding.js');
+        coding.settled(KOMBI, function (cd) {
+            cb(null, kept.replace(/^(coding:\s+).*$/m, function (all, name) { return name + coding.statusText(cd); }), '');
+        });
+        return;
+    }
+    patcherRead([PATCHER, which].concat(args), low, 15000, function (err, out, errOut) {
+        var text = (out || '') + '';
+        /* a file changed while it ran: no one state to name */
+        if (checkKey(which) === key) {
+            try { carplayCheck.put(CHECK_FILE, which, key, err ? '' : text, saveFile); } catch (e) { log('keeping the check of carplay: ' + e.message); }
+        }
+        cb(err, out, errOut);
+    });
+}
+
 /* Read the patcher's state of the target binary. Only one hashing subprocess
  * runs at a time; a caller that arrives while one is in flight gets that
  * read's state. When `fresh` is false, a cached read whose watched files and
  * running PID have not changed is returned without spawning a subprocess.
+ * Left out (the Patch buttons and the install hooks, which act on it),
+ * carplay itself is read, whatever is kept (checkRead); with a read of a
+ * kept answer in flight, after it.
  * `low`: at the lowest priority (patcherRead). */
+var verifyWaiters = [];
 function readState(cb, fresh, low) {
+    var verify = fresh === undefined;
     if (fresh === false) {
         var hit = cacheHit(CP, cpCache);
         if (hit) { cb(hit); return; }
     }
-    if (statusWaiters) { statusWaiters.push(cb); return; }
+    if (statusWaiters) { (verify && !statusWaiters.verify ? verifyWaiters : statusWaiters).push(cb); return; }
     statusWaiters = [cb];
+    statusWaiters.verify = verify;
     var keyBefore = statusStatKey(CP);
-    patcherRead([PATCHER, 'status', '--target', TARGET, '--kombi', KOMBI], low, 15000, function (err, out, errOut) {
+    checkRead('status', ['--target', TARGET, '--kombi', KOMBI], low, verify, function (err, out, errOut) {
         var text = (out || '') + '';
         publishReport(patchReport.parse(text));
         var known = /^known:\s+NO/m.test(text) ? false : true;
@@ -1056,12 +1094,14 @@ function readState(cb, fresh, low) {
         st.diskConflict = conflict;
         st.failed = patcherFailed(err, text, errOut);
         if (err && !st.failed && (err.killed || err.signal || st.unreadable)) st.inconclusive = true;
-        inmemOverlay(CP, st, low, function () {
+        inmemOverlay(CP, st, low, verify, function () {
             noteProblem(CP, st);
             if (!st.unreadable && statusStatKey(CP) === keyBefore) cpCache = { st: st, key: keyBefore, pid: st._pid || 0 };
-            var waiters = statusWaiters;
+            var waiters = statusWaiters, next = verifyWaiters;
             statusWaiters = null;
+            verifyWaiters = [];
             waiters.forEach(function (w) { w(st); });
+            next.forEach(function (w) { readState(w); });
         });
     });
 }
@@ -1075,7 +1115,7 @@ function readState(cb, fresh, low) {
  * running the patch, the removal waiting. st[t.svc]: deferred while a
  * change waits. */
 var unusable = {};
-function inmemOverlay(t, st, low, cb) {
+function inmemOverlay(t, st, low, verify, cb) {
     var rec = inmem.readRecord(t.name), cur = inmem.current(t.name);
     /* A migration's record that has not adopted the file yet: the file's
      * own state is what runs. An earlier release's Remove patch left the
@@ -1103,8 +1143,7 @@ function inmemOverlay(t, st, low, cb) {
             cb();
             return;
         }
-        var args = ['overlay', '--target', TARGET, '--plan', inmem.paths('carplay').plan];
-        patcherRead([t.patcher].concat(args), low, 15000, function (err, out, errOut) {
+        checkRead('overlay', ['--target', TARGET, '--plan', inmem.paths('carplay').plan], low, verify, function (err, out, errOut) {
             var text = (out || '') + '';
             if (err || !/^overlay:\s+ok$/m.test(text)) {
                 var oFail = patcherFailed(err, text, errOut);
@@ -3024,6 +3063,7 @@ function oneShot(which) {
             if (r.reset) result.reset = true;
             if (code) { finish(code); return; }
             forgetAa(which);
+            if (which === 'deactivate') unlinkQuiet(CHECK_FILE);
             finish(0);
         });
     });
