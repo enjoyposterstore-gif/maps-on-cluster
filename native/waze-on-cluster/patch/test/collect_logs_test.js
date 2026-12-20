@@ -55,8 +55,7 @@ function mk(rel, text) {
     fs.writeFileSync(f, text);
     return f;
 }
-/* aapd: a stand-in file, which the aapd patcher's status reads as no
- * known build and prints the coding of */
+/* aapd: a stand-in file; the collector does not look at it (FORK.md) */
 var AAPD = mk('usr/bin/aapd', 'not an aapd build\n');
 var XENV = Object.assign({}, ENV, { WOC_LOGS_ROOT: U, WOC_LOGS_SNAPSHOT: SNAP, WOC_BOOT_ID: path.join(U, 'boot_id'), WOC_AAPD: AAPD });
 
@@ -285,13 +284,13 @@ function get(n) { return fs.readFileSync(path.join(A, n), 'utf8'); }
 
 assert.strictEqual(get('patch-record-carplay.json'), fs.readFileSync(path.join(U, 'usr/bin/carplay.woc-patch.json'), 'utf8'));
 assert.strictEqual(get('patch-record-aapd.json'), fs.readFileSync(path.join(U, 'usr/bin/aapd.woc-patch.json'), 'utf8'));
-['boot-recovery.json', 'boot-recovery-shutdown', 'boot-recovery-shutdown-aapd'].forEach(function (n, i) {
-    assert.strictEqual(get(n), fs.readFileSync(path.join(U, 'var/opt/waze-on-cluster', ['boot-recovery.json', 'shutdown', 'shutdown-aapd'][i]), 'utf8'), n);
+['boot-recovery.json', 'boot-recovery-shutdown'].forEach(function (n, i) {
+    assert.strictEqual(get(n), fs.readFileSync(path.join(U, 'var/opt/waze-on-cluster', ['boot-recovery.json', 'shutdown'][i]), 'utf8'), n);
 });
 assert.strictEqual(get('aa-boot-recovery.json'), fs.readFileSync(path.join(U, 'var/opt/waze-on-cluster/aa-boot-recovery.json'), 'utf8'));
 assert.strictEqual(get('coding.txt'), 'kombi high_4_1\n');
-assert(get('aapd-status.txt').indexOf('target:          ' + AAPD + '\n') === 0 && /^coding: +kombi high_4_1$/m.test(get('aapd-status.txt')), get('aapd-status.txt'));
-assert(/^file: +.*\/usr\/bin\/aapd$|^error: /m.test(get('aapd-probe.txt')), get('aapd-probe.txt'));
+assert(['aapd-status.txt', 'aapd-probe.txt', 'journal-aapd.txt', 'boot-recovery-shutdown-aapd'].every(function (n) { return !fs.existsSync(path.join(A, n)); }),
+    'nothing the collector would run or read for aapd');
 assert.strictEqual(get('deploy.txt'), 'mgu-deploy 0.8.9\ntools installed (/var/opt/<id>/current):\n  tool cluster-render 0.4.3\n' +
     '  tool waze-on-cluster 0.9.7\nstate.json:\n  tool waze-on-cluster 0.9.7 firmware S18A-23-07-550\n  app robertn_store 1.4.0\n' +
     '  pending restart: waze-on-cluster - new units\n  last bounce: 2026-11-08T20:33:20Z\n');
@@ -337,12 +336,12 @@ assert(shrunk.length < 30000 && shrunk.indexOf('WBA') < 0 && /\n\.\.\. \(cut at 
 var everything = fs.readdirSync(A).map(get).join('\n');
 SECRETS.forEach(function (x) { assert(everything.indexOf(x) < 0, 'the archive holds ' + x); });
 if (!asRoot) fs.chmodSync(path.join(U, 'run/variant/kombi'), 0o755);
-console.log('ok   the archive adds the patch records, aapd recovery, coding, aapd status, deploy state, restart records, ' +
+console.log('ok   the archive adds the patch records, aapd recovery, coding, deploy state, restart records, ' +
     'recmgr crashes, aapd\'s crash records and core-dump names (' + (asRoot ? 'as root' : 'from the snapshot') + '), capped, no secret or VIN');
 
 /* As the logs service's user, who cannot read /run/variant/kombi: the
- * cluster comes from the root snapshot's coding.txt, in the archive and in
- * the aapd status's coding line, the same line whatever it says; never from
+ * cluster comes from the root snapshot's coding.txt, the same line
+ * whatever it says; never from
  * the folder (WOC_KOMBI, here one naming another cluster that only root
  * reads). A snapshot without it: unreadable, none in the archive. */
 (function () {
@@ -360,7 +359,6 @@ console.log('ok   the archive adds the patch records, aapd recovery, coding, aap
         var d = path.join(out, path.basename(a).replace(/\.tar\.gz$/, ''));
         return function (n) { try { return fs.readFileSync(path.join(d, n), 'utf8'); } catch (e) { return null; } };
     }
-    function codingLine(text) { var m = /^coding: +(.*)$/m.exec(text || ''); return m ? m[1] : null; }
     var snap = path.join(dir, 'snapshot-as-user');
     fs.mkdirSync(snap);
     ['kombi high_4_1', 'kombi nicht_aktiv', 'kombi unexpected (the folder holds ["high_4_1","high_4_1.tmp"])',
@@ -368,14 +366,12 @@ console.log('ok   the archive adds the patch records, aapd recovery, coding, aap
         fs.writeFileSync(path.join(snap, 'coding.txt'), line + '\n');
         var g = archive(snap);
         assert.strictEqual(g('coding.txt'), line + '\n');
-        assert.strictEqual(codingLine(g('aapd-status.txt')), line, g('aapd-status.txt'));
     });
     fs.unlinkSync(path.join(snap, 'coding.txt'));
     var g = archive(snap);
     assert.strictEqual(g('coding.txt'), null);
-    assert.strictEqual(codingLine(g('aapd-status.txt')), 'unreadable (' + path.join(snap, 'coding.txt') + ' unreadable)', g('aapd-status.txt'));
     fs.chmodSync(hidden, 0o755);
-    console.log('ok   as the logs service\'s user: the cluster from the root snapshot, the aapd status\'s coding line the same whatever it says; without it, unreadable');
+    console.log('ok   as the logs service\'s user: the cluster from the root snapshot, whatever it says; without it, none');
 })();
 
 /* sqlite3 that hangs is killed at 2 s; a missing database or folder is left out */

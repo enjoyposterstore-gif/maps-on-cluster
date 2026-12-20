@@ -256,8 +256,11 @@ async function bootUp(w, bootId, names) {
 }
 
 /* shutdown_mark.sh as var-opt-ro.service runs it at an NSM shutdown of boot:
- * each service's state as systemctl shows it (running | failed | stopped |
- * null, unreadable), and, when crash, the restart recmgr asked for.
+ * carplay's state as systemctl shows it (running | failed | stopped |
+ * null, unreadable), and, when crash, the restart recmgr asked for. This
+ * fork's script marks carplay alone (FORK.md): aapd's mark, which the
+ * original's writes the same way, is written here, so recovery.js's aapd
+ * side, kept as the original has it, stays tested.
  * systemctl's answers go to RAM (WOC_RUN_DIR here), never the state folder
  * on flash. */
 function nsmShutdown(w, boot, states, crash, up) {
@@ -272,7 +275,7 @@ function nsmShutdown(w, boot, states, crash, up) {
     const run = path.join(d, 'run'), where = path.join(d, 'where');
     fs.mkdirSync(run, { recursive: true });
     try { fs.unlinkSync(where); } catch (e) {}
-    fs.writeFileSync(path.join(d, 'systemctl'), '#!/bin/sh\no=$(readlink /proc/$$/fd/1 2>/dev/null) && echo "$o" >> ' + where + '\ncase "$2" in\n' + unit('carplay.service', states.carplay) + '\n' + unit('aapd.service', states.aapd) + '\nesac\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(d, 'systemctl'), '#!/bin/sh\no=$(readlink /proc/$$/fd/1 2>/dev/null) && echo "$o" >> ' + where + '\ncase "$2" in\n' + unit('carplay.service', states.carplay) + '\nesac\n', { mode: 0o755 });
     const info = path.join(d, 'sin', 'recmgr', 'restartInfo.xml');
     if (crash) fs.writeFileSync(info, '<restartInfo/>\n'); else try { fs.unlinkSync(info); } catch (e) {}
     const r = cp.spawnSync('sh', [MARK_SH], { env: Object.assign({}, process.env, { WOC_STATE_DIR: path.join(d, 'var'), WOC_BOOT_ID: path.join(d, 'boot_id'),
@@ -281,8 +284,10 @@ function nsmShutdown(w, boot, states, crash, up) {
     assert.strictEqual(r.status, 0);
     if (fs.existsSync('/proc/self/fd/1')) {
         const outs = fs.readFileSync(where, 'utf8').trim().split('\n');
-        assert(outs.length === 2 && outs.every((o) => o.indexOf(run + path.sep) === 0) && fs.readdirSync(run).length === 0, outs.join(' '));
+        assert(outs.length === 1 && outs.every((o) => o.indexOf(run + path.sep) === 0) && fs.readdirSync(run).length === 0, outs.join(' '));
     }
+    const aa = { running: 'running', failed: 'failed', stopped: 'stopped', killed: 'stopped' }[states.aapd];
+    if (aa) fs.writeFileSync(path.join(d, 'var', 'shutdown-aapd'), boot + ' ' + aa + (crash ? ' crash' : '') + (states.aapd === 'stopped' ? '' : ' ran') + ' up ' + (up || 20) + '\n');
     /* recmgr deletes its restart record when it starts at the next boot. */
     try { fs.unlinkSync(info); } catch (e) {}
     Object.keys(w.svc).forEach((n) => w.svc[n].down());
@@ -2492,7 +2497,7 @@ function runMark(show, opts) {
 
 test('shutdown_mark.sh records running, failed or stopped, and nothing it cannot read', () => {
     const up = ['ActiveState=active', 'Result=success'];
-    assert.deepStrictEqual(runMark(up), { status: 0, mark: 'boot-X running up 125\n', aa: 'boot-X running up 125\n' });
+    assert.deepStrictEqual(runMark(up), { status: 0, mark: 'boot-X running up 125\n', aa: null });
     assert.strictEqual(runMark(['ActiveState=failed', 'Result=core-dump']).mark, 'boot-X failed up 125\n');
     assert.strictEqual(runMark(['ActiveState=deactivating', 'Result=watchdog']).mark, 'boot-X failed up 125\n');
     assert.strictEqual(runMark(['ActiveState=inactive', 'Result=success']).mark, 'boot-X stopped up 125\n');
@@ -2502,15 +2507,14 @@ test('shutdown_mark.sh records running, failed or stopped, and nothing it cannot
     assert.deepStrictEqual(runMark(up, { noDir: true }), { status: 0, mark: null, aa: null });
     const ms = {};
     assert.deepStrictEqual(runMark('hang', { ms }), { status: 0, mark: null, aa: null });
-    assert(ms.v < 950, 'both hung queries share one half-second wait: ' + ms.v);
-    assert.deepStrictEqual(runMark(up, { hang: 'carplay.service' }), { status: 0, mark: null, aa: 'boot-X running up 125\n' });
-    assert.deepStrictEqual(runMark(up, { hang: 'aapd.service' }), { status: 0, mark: 'boot-X running up 125\n', aa: null });
+    assert(ms.v < 950, 'a hung query ends after the half-second wait: ' + ms.v);
+    assert.deepStrictEqual(runMark(up, { hang: 'aapd.service' }), { status: 0, mark: 'boot-X running up 125\n', aa: null }, 'aapd is not asked');
 });
 
 test('shutdown_mark.sh adds crash for a restart recmgr or crashhandler asked for this boot, not for an older record', () => {
     const up = ['ActiveState=active', 'Result=success'];
     for (const who of ['recmgr', 'crashhandler']) {
-        assert.deepStrictEqual(runMark(up, { info: [{ who }] }), { status: 0, mark: 'boot-X running crash up 125\n', aa: 'boot-X running crash up 125\n' }, who);
+        assert.deepStrictEqual(runMark(up, { info: [{ who }] }), { status: 0, mark: 'boot-X running crash up 125\n', aa: null }, who);
         assert.strictEqual(runMark(up, { info: [{ who, ageS: 200 }], uptime: '125.50' }).mark, 'boot-X running up 125\n', who + ': from before this boot');
         assert.strictEqual(runMark(up, { info: [{ who, ageS: 100 }], uptime: '125.50' }).mark, 'boot-X running crash up 125\n', who + ': from this boot');
         assert.strictEqual(runMark(up, { info: [{ who, ageS: -60 }], uptime: '125.50' }).mark, 'boot-X running up 125\n', who + ': from the future');
@@ -2760,7 +2764,7 @@ test('a carplay backup whose record names another build-id is refused (the patch
 });
 
 test('the units: before their service, never blocking it, timeouts covering the bound, whitelisted', () => {
-    for (const [file, svc] of [['waze-on-cluster-boot.service', 'carplay'], ['waze-on-cluster-aa-boot.service', 'aapd']]) {
+    for (const [file, svc] of [['waze-on-cluster-boot.service', 'carplay']]) {
         const unit = fs.readFileSync(path.join(PATCH, '..', 'systemd', file), 'utf8');
         const val = (k) => (new RegExp('^' + k + '=(.*)$', 'm').exec(unit) || [])[1];
         assert.strictEqual(val('Before'), svc + '.service');
@@ -2774,9 +2778,9 @@ test('the units: before their service, never blocking it, timeouts covering the 
     const watcher = fs.readFileSync(path.join(PATCH, '..', 'systemd', 'waze-on-cluster-recovery.service'), 'utf8');
     assert(parseInt(/^TimeoutStopSec=(\d+)/m.exec(watcher)[1], 10) * 1000 > RESTORE_BOUND_MS);
     const c = JSON.parse(fs.readFileSync(path.join(PATCH, '..', 'component.json'), 'utf8'));
-    ['waze-on-cluster-boot', 'waze-on-cluster-aa-boot', 'waze-on-cluster-recovery'].forEach((n) => assert(c.recmgr.includes(n), n));
+    ['waze-on-cluster-boot', 'waze-on-cluster-recovery'].forEach((n) => assert(c.recmgr.includes(n), n));
     assert(!c.restart.some((u) => /boot/.test(u)), 'they run at boot, not at install');
-    assert(c.dropins.some((d) => d.unit === 'var-opt-ro.service') && c.dropins.some((d) => d.unit === 'carplay.service') && c.dropins.some((d) => d.unit === 'aapd.service'));
+    assert(c.dropins.some((d) => d.unit === 'var-opt-ro.service') && c.dropins.some((d) => d.unit === 'carplay.service'));
     ['shutdown_mark.sh', 'recmgr_list.js', 'patch_record.js', 'remount_lock.js'].forEach((f) => assert(c.files.some((x) => x.path === f), f));
 });
 

@@ -183,26 +183,17 @@ async function main() {
         rb.reason === 'the head unit did not restart' && st.restart.code === 'stayed' && st.restart.possibleAt > Date.now() &&
         again.ok === false && /possible again in \d+ min/.test(again.reason), JSON.stringify([first, rb, st, again]));
 
-    var a = unit(0, 'aa-pending');
-    fs.writeFileSync(a.mode, 'ok');
-    var pa = await daemon(a);
-    st = await status(pa);
-    pa.send({ cmd: 'reboot' });
-    rb = await pa.next(reply);
-    ok('only Android Auto\'s change pending: the restart is taken, CarPlay has nothing pending', rb.ok === true && !st.pending && !st.carplay,
-        JSON.stringify([rb, st]));
-
-    /* markers from an earlier boot */
-    var m = unit(0, 'aa-pending');
-    fs.writeFileSync(path.join(m.d, 'shm', 'aa-pending'), JSON.stringify({ action: 'apply', boot: 'boot-1' }) + '\n');
+    /* a marker from an earlier boot */
+    var m = unit(0);
+    fs.writeFileSync(path.join(m.d, 'shm', 'activation-pending'), JSON.stringify({ action: 'apply', boot: 'boot-1' }) + '\n');
     fs.writeFileSync(m.mode, 'ok');
     var pm = await daemon(m);
     st = await status(pm);
     pm.send({ cmd: 'reboot' });
     rb = await pm.next(reply);
     ok('a marker of another boot is done: removed, nothing pending, no restart',
-        !st.pending && !st.aa.pending && rb.ok === false && /no restart is pending/.test(rb.reason) &&
-        !fs.existsSync(path.join(m.d, 'shm', 'aa-pending')) && calls(m).length === 0, JSON.stringify([st, rb]));
+        !st.pending && rb.ok === false && /no restart is pending/.test(rb.reason) &&
+        !fs.existsSync(path.join(m.d, 'shm', 'activation-pending')) && calls(m).length === 0, JSON.stringify([st, rb]));
 
     /* this boot's marker and an older patchd's (no boot id) are kept, the
      * clock stepped so both look older than the boot */
@@ -213,8 +204,8 @@ async function main() {
     var pk = await daemon(k);
     st = await pk.next(function (m) { return m.ev === 'status' && m.pending; }, 5000).catch(function () { return null; });
     ok('this boot\'s marker is kept however old it looks', !!st && st.pending === 'apply' && fs.existsSync(cpm), JSON.stringify(st));
-    var k2 = unit(0, 'aa-pending');
-    var aam = path.join(k2.d, 'shm', 'aa-pending');
+    var k2 = unit(0);
+    var aam = path.join(k2.d, 'shm', 'activation-pending');
     fs.writeFileSync(aam, JSON.stringify({ action: 'apply' }) + '\n');
     fs.utimesSync(aam, stepped, stepped);
     fs.writeFileSync(k2.mode, 'ok');

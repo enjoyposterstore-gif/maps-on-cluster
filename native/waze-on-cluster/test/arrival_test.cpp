@@ -48,7 +48,7 @@ std::vector<uint8_t> payload(uint8_t hour, uint8_t minute, uint8_t seconds = 0, 
             time_invalid, hour, minute, seconds};
 }
 
-std::string at(const std::vector<uint8_t> &p) { return format_arrival(arrival_minute(p.data(), p.size()), false); }
+std::string at(const std::vector<uint8_t> &p) { return format_arrival(arrival_minute(p.data(), p.size())); }
 
 /* p with travelTime s */
 std::vector<uint8_t> travel(std::vector<uint8_t> p, uint32_t s)
@@ -71,13 +71,13 @@ int main()
 {
     std::vector<uint8_t> p = payload(14, 5, 30);
     ok("the fixed part: its size", p.size() == kArrivalFixedBytes);
-    ok("14:05:30 as 14:05", at(p) == "14:05");
-    ok("zero-padded: 09:07", at(payload(9, 7)) == "09:07");
-    ok("midnight and the last minute", at(payload(0, 0)) == "00:00" && at(payload(23, 59, 59)) == "23:59");
+    ok("14:05:30 as 2:05", at(p) == "2:05");
+    ok("the minutes zero-padded, the hour not: 9:07", at(payload(9, 7)) == "9:07");
+    ok("midnight and the last minute", at(payload(0, 0)) == "12:00" && at(payload(23, 59, 59)) == "11:59");
     std::vector<uint8_t> whole = p;
     const uint8_t rest[] = {0, 0, 0, 10, 0xEF, 0xBB, 0xBF, '2', '1', ',', '5', 0, 0, 0, 0, 1};   /* "21,5" km, ... */
     whole.insert(whole.end(), rest, rest + sizeof rest);
-    ok("the rest of the struct after it: the same", at(whole) == "14:05");
+    ok("the rest of the struct after it: the same", at(whole) == "2:05");
 
     ok("no payload: none", arrival_minute(nullptr, 0) == -1);
     ok("one byte short of the fixed part: none", arrival_minute(p.data(), p.size() - 1) == -1);
@@ -105,7 +105,7 @@ int main()
     b[17] = 1;
     b[20] = 0;
     b[21] = 0;
-    ok("an invalid date alone: the time still shown", at(b) == "14:05");
+    ok("an invalid date alone: the time still shown", at(b) == "2:05");
     std::vector<uint8_t> garbage(64, 0xA5);
     ok("garbage: none", at(garbage).empty());
 
@@ -196,35 +196,18 @@ int main()
            check_arrival(travel(p, 1290).data(), p.size(), NOW + 3600 + 59, &t, &d) == ArrivalCheck::Corrected && t == 15 * 60 + 6);
     }
 
+    /* the 12-hour clock without AM or PM (this fork) */
     {
-        ArrivalShown a;
-        uint8_t units[] = {2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1};
-        ok("no units yet: the 24-hour clock", a.set(p.data(), p.size(), NOW) && a.time() == "14:05");
-        ok("12-hour clock: the same arrival while standing still",
-           !a.clock(NOW + 600) && a.units(units, sizeof units) && a.time() == "2:05 PM" && a.left() == "21 min");
-        ok("same format: no redraw", !a.units(units, sizeof units));
-        units[1] = 2;
-        ok("malformed units keep the format", !a.units(nullptr, 0) && !a.units(units, sizeof units - 1) &&
-                                              a.time() == "2:05 PM");
-        ok("back to 24-hour time without a new route update", a.units(units, sizeof units) && a.time() == "14:05");
-        a.clear();
-        units[1] = 1;
-        ok("units before a route: no arrival to redraw", !a.units(units, sizeof units) && a.time().empty());
-        for (int unknown : {0, 3, 255}) {
-            units[1] = unknown;
-            ok("default or unknown time unit: no change", !a.units(units, sizeof units));
+        const struct { int hour, minute; const char *shown; } times[] = {
+            {0, 0, "12:00"}, {0, 10, "12:10"}, {1, 5, "1:05"}, {9, 59, "9:59"}, {11, 59, "11:59"},
+            {12, 0, "12:00"}, {13, 1, "1:01"}, {14, 1, "2:01"}, {22, 30, "10:30"}, {23, 59, "11:59"},
+        };
+        for (const auto &x : times) {
+            char what[64];
+            std::snprintf(what, sizeof what, "%02d:%02d shows as %s", x.hour, x.minute, x.shown);
+            ok(what, format_arrival(x.hour * 60 + x.minute) == x.shown);
         }
-        ok("corrected arrival uses the car's hour and the saved format",
-           a.set(p.data(), p.size(), NOW - 6 * 3600) && a.time() == "8:05 AM" && a.left() == "21 min");
-        a.provider(1, 2);
-        const auto midnight = payload(0, 0);
-        ok("new provider and a late clock: midnight",
-           !a.set(midnight.data(), midnight.size(), -1) && a.clock(86400 - 1260) && a.time() == "12:00 AM");
-        const auto noon = payload(12, 0);
-        ok("noon", a.set(noon.data(), noon.size(), 12 * 3600 - 1260) && a.time() == "12:00 PM");
-        ok("mismatch: no arrival", a.set(p.data(), p.size(), NOW + 420) && a.time().empty());
-        units[1] = 2;
-        ok("a format change cannot bring back a rejected arrival", !a.units(units, sizeof units) && a.time().empty());
+        ok("no arrival: nothing", format_arrival(-1).empty());
     }
 
     /* what the card shows across the navigation's changes */
@@ -234,16 +217,16 @@ int main()
            n.set(p.data(), p.size(), -1) == false && n.time().empty() && n.left().empty() && n.last_check() == ArrivalCheck::NoClock);
         ok("shown: no sample yet changes nothing", !n.clock(-1) && n.time().empty());
         ok("shown: the first clock sample: that payload checked once, its time and time left",
-           n.clock(NOW) && n.time() == "14:05" && n.left() == "21 min" && n.last_check() == ArrivalCheck::Matches);
+           n.clock(NOW) && n.time() == "2:05" && n.left() == "21 min" && n.last_check() == ArrivalCheck::Matches);
         /* standing still: no new payload while the clock goes on */
-        ok("shown: the clock 10 min on, the payload unchanged: the time kept", !n.clock(NOW + 600) && n.time() == "14:05" &&
+        ok("shown: the clock 10 min on, the payload unchanged: the time kept", !n.clock(NOW + 600) && n.time() == "2:05" &&
                                                                                    n.left() == "21 min");
-        ok("shown: and an hour on: still kept", !n.clock(NOW + 3600) && n.time() == "14:05");
+        ok("shown: and an hour on: still kept", !n.clock(NOW + 3600) && n.time() == "2:05");
         ok("shown: a new payload 7 min off the clock: neither", n.set(p.data(), p.size(), NOW + 420) && n.time().empty() &&
                                                                    n.left().empty() && n.last_check() == ArrivalCheck::Mismatch);
         ok("shown: a later clock sample does not judge it again", !n.clock(NOW) && n.time().empty());
         ok("shown: a new payload a time zone off: the corrected time with its time left",
-           n.set(p.data(), p.size(), NOW + 3600) && n.time() == "15:05" && n.left() == "21 min");
+           n.set(p.data(), p.size(), NOW + 3600) && n.time() == "3:05" && n.left() == "21 min");
         /* a payload that came 20 min before the clock was known: judged
          * against the clock's time when it came, not when the sample came */
         ArrivalShown late;
@@ -252,12 +235,12 @@ int main()
         late.set(p.data(), p.size(), lc.now(came));
         lc.set((NOW + 1200) % 86400, came + 1200 * 1000);
         ok("shown: a payload 20 min older than the first clock sample: judged as it came",
-           late.clock(lc.now(came)) && late.time() == "14:05" && late.last_check() == ArrivalCheck::Matches);
+           late.clock(lc.now(came)) && late.time() == "2:05" && late.last_check() == ArrivalCheck::Matches);
         ArrivalShown a;
-        ok("shown: a payload's time and time left", a.set(p.data(), p.size(), NOW) && a.time() == "14:05" && a.left() == "21 min");
+        ok("shown: a payload's time and time left", a.set(p.data(), p.size(), NOW) && a.time() == "2:05" && a.left() == "21 min");
         ok("shown: the same payload again changes nothing", !a.set(p.data(), p.size(), NOW));
         a.provider(0, 1);
-        ok("shown: kept when a route starts after it came (provider 0 to CarPlay)", a.time() == "14:05" && a.left() == "21 min");
+        ok("shown: kept when a route starts after it came (provider 0 to CarPlay)", a.time() == "2:05" && a.left() == "21 min");
         a.provider(1, 2);
         ok("shown: dropped when guidance passes from CarPlay to Android Auto", a.time().empty() && a.left().empty());
         a.set(p.data(), p.size(), NOW);
@@ -268,11 +251,11 @@ int main()
         b.provider(0, 2);
         b.set(p.data(), p.size(), NOW);
         ok("shown: a route's start before the payload (not known, 0, then Android Auto): the payload's time",
-           b.time() == "14:05");
+           b.time() == "2:05");
         b.provider(2, 2);
-        ok("shown: the same provider again keeps it", b.time() == "14:05");
+        ok("shown: the same provider again keeps it", b.time() == "2:05");
         b.guiding(1, 1);
-        ok("shown: still guiding keeps it", b.time() == "14:05");
+        ok("shown: still guiding keeps it", b.time() == "2:05");
         b.guiding(1, 0);
         ok("shown: dropped when the navigation stops guiding", b.time().empty() && b.left().empty());
         std::vector<uint8_t> bad = payload(14, 5, 0, 1);

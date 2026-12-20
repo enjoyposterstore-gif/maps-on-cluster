@@ -9,7 +9,7 @@
  * what its plan does to the copy of aapd.conf (the cluster geometry, then
  * the cluster frame rate as conf-fps, skipped with aapd_conf.js's reason
  * where the codec definition has none), reasons
- * cut to printable ASCII and 160 bytes, and patchd keeping each target's
+ * cut to printable ASCII and 160 bytes, and patchd keeping carplay's
  * last report in its file on a status read and on its own read after each
  * start: with the tool's version, rewritten only when it changes (also
  * across a restart), none without a version.
@@ -61,10 +61,10 @@ fs.mkdirSync(ENV.WOC_STATE_DIR);
 fs.mkdirSync(path.join(dir, 'run'));
 
 /* Each patcher behind a wrapper that logs "<target> <command> <nice>" to
- * CALLS when it starts, waits while HOLD exists (aapd's), and, with
+ * CALLS when it starts, waits while HOLD exists, and, with
  * WOC_WRAP_INJECT set, adds to the report line a reason holding text
  * shaped like the status lines after it. */
-var CALLS = path.join(dir, 'patcher.calls'), HOLD = path.join(dir, 'hold-aapd');
+var CALLS = path.join(dir, 'patcher.calls'), HOLD = path.join(dir, 'hold-carplay');
 function wrapper(name, real, hold) {
     var f = path.join(dir, name + '-wrap.js');
     fs.writeFileSync(f, [
@@ -83,7 +83,7 @@ function wrapper(name, real, hold) {
         "go();"].join('\n'));
     return f;
 }
-var WRAPPED = { WOC_CARPLAY_PATCHER: wrapper('carplay', CP), WOC_AAPD_PATCHER: wrapper('aapd', AA, true) };
+var WRAPPED = { WOC_CARPLAY_PATCHER: wrapper('carplay', CP, true) };
 function calls() { try { return fs.readFileSync(CALLS, 'utf8').trim().split('\n').filter(Boolean); } catch (err) { return []; } }
 var OWN_NICE = fs.readFileSync('/proc/self/stat', 'utf8').split(') ')[1].split(' ')[16];
 function targetsIn() { try { return JSON.parse(fs.readFileSync(report.FILE, 'utf8')).targets.length; } catch (err) { return 0; } }
@@ -177,7 +177,7 @@ ok('target_v: a dotted version kept, any other left out', report.entry('carplay'
 ok('a line with an unknown result is not a report', report.parse('report:   {"target":"carplay","edits":{"variant":"maybe"}}') === null &&
     report.parse('report:   {not json}') === null && report.parse('known: yes') === null);
 
-/* patchd: a status read leaves both targets' reports in the file */
+/* patchd: a status read leaves carplay's report in the file */
 /* each writer its own temporary file: another's (here a folder in the
  * way of a shared name) does not keep it from writing */
 fs.mkdirSync(path.dirname(report.FILE), 0o755);
@@ -215,17 +215,17 @@ function askStatus(connectOnly) {
 async function listening(p) { for (var t = 0; t < 10000 && p.out().indexOf('patchd listening') < 0; t += 50) await sleep(50); }
 
 /* A start's own read: by default well within the Store updater's first
- * minute, carplay then aapd, each at nice 19; the app's read at the
+ * minute, at nice 19; the app's read at the
  * priority patchd runs at. Its own process (its own files and patchd),
  * alongside the other cases: it waits for patchd's default delay. */
 async function startRead() {
     var t, w = patchd(Object.assign({}, ENV, WRAPPED));
     await listening(w);
     var began = Date.now();
-    for (t = 0; t < 30000 && targetsIn() < 2; t += 100) await sleep(100);
+    for (t = 0; t < 30000 && targetsIn() < 1; t += 100) await sleep(100);
     var took = Date.now() - began;
-    ok('patchd: with no status asked, a start\'s report is there within 15 s (' + took + ' ms)', targetsIn() === 2 && took < 15000, w.out());
-    ok('patchd: that read runs carplay\'s patcher, then aapd\'s, each at nice 19', calls().join() === 'carplay status 19,aapd status 19', calls().join());
+    ok('patchd: with no status asked, a start\'s report is there within 15 s (' + took + ' ms)', targetsIn() === 1 && took < 15000, w.out());
+    ok('patchd: that read runs carplay\'s patcher once, at nice 19', calls().join() === 'carplay status 19', calls().join());
     fs.writeFileSync(CALLS, '');
     await askStatus();
     ok('patchd: the app\'s read runs at patchd\'s own priority', calls().length > 0 && calls().every(function (l) { return l.split(' ')[2] === OWN_NICE; }), calls().join());
@@ -238,8 +238,8 @@ async function startRead() {
     await askStatus();
     var f = report.FILE, text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '', j = null;
     try { j = JSON.parse(text); } catch (err) {}
-    ok('patchd: the report file holds the tool, its version and both targets, aapd then carplay', !!j && j.tool === 'waze-on-cluster' && j.v === '9.8.7' &&
-        j.targets.map(function (t) { return t.target; }).join() === 'aapd,carplay' && j.targets[1].edits.mapurl === 'skipped', text + p.out());
+    ok('patchd: the report file holds the tool, its version and carplay alone', !!j && j.tool === 'waze-on-cluster' && j.v === '9.8.7' &&
+        j.targets.map(function (t) { return t.target; }).join() === 'carplay' && j.targets[0].edits.mapurl === 'skipped', text + p.out());
     ok('patchd: the file 0644 in a folder 0755', !!j && (fs.statSync(f).mode & 0o777) === 0o644 && (fs.statSync(path.dirname(f)).mode & 0o777) === 0o755);
     var ino = j && fs.statSync(f).ino;
     await askStatus();
@@ -247,21 +247,21 @@ async function startRead() {
     fs.copyFileSync(path.join(dir, 'carplay'), path.join(dir, 'carplay-nourl'));
     await askStatus();
     try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (err) { j = null; }
-    ok('patchd: a changed build is written again', !!j && j.targets[1].edits.mapurl === 'applied' && fs.statSync(f).ino !== ino);
+    ok('patchd: a changed build is written again', !!j && j.targets[0].edits.mapurl === 'applied' && fs.statSync(f).ino !== ino);
     p.c.kill();
     await sleep(200);
 
-    /* a start that no one asks for a status: its own read writes both
-     * reports; a later start of the same version with the same builds does
+    /* a start that no one asks for a status: its own read writes the
+     * report; a later start of the same version with the same builds does
      * not write them again */
     fs.unlinkSync(f);
     var START = Object.assign({}, ENV, { WOC_REPORT_AFTER_MS: '300' });
     var a = patchd(START);
     await listening(a);
-    for (var t = 0; t < 20000 && targetsIn() < 2; t += 100) await sleep(100);
+    for (var t = 0; t < 20000 && targetsIn() < 1; t += 100) await sleep(100);
     try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (err) { j = null; }
-    ok('patchd: a start with no status asked writes both targets\' reports', !!j && j.v === '9.8.7' &&
-        j.targets.map(function (x) { return x.target; }).join() === 'aapd,carplay', a.out());
+    ok('patchd: a start with no status asked writes the report', !!j && j.v === '9.8.7' &&
+        j.targets.map(function (x) { return x.target; }).join() === 'carplay', a.out());
     await sleep(1000);
     a.c.kill();
     await sleep(200);
@@ -274,22 +274,21 @@ async function startRead() {
     b.c.kill();
     await sleep(200);
 
-    /* the status a connecting app gets while a read of aapd is in flight:
+    /* the status a connecting app gets while a read is in flight:
      * it waits for that read and gets its state, not the one patchd
      * started with */
     fs.writeFileSync(HOLD, '');
     fs.writeFileSync(CALLS, '');
     var h = patchd(Object.assign({}, ENV, WRAPPED, { WOC_REPORT_AFTER_MS: '100' }));
     await listening(h);
-    for (t = 0; t < 20000 && !calls().some(function (l) { return /^aapd status /.test(l); }); t += 50) await sleep(50);
+    for (t = 0; t < 20000 && !calls().some(function (l) { return /^carplay status /.test(l); }); t += 50) await sleep(50);
     var asked = askStatus(true), answered = null;
     asked.then(function (m) { answered = m; });
     await sleep(1500);
     var early = answered;
     fs.unlinkSync(HOLD);
     var m = await asked;
-    ok('patchd: an app that connects during the start\'s aapd read gets its state once it ends', early === null && !!m.aa &&
-        /^not patchable/.test(m.aa.conflict || ''), JSON.stringify(early || m.aa));
+    ok('patchd: an app that connects during the start\'s read gets its state once it ends', early === null && m.state !== 'unknown', JSON.stringify(early || m));
     h.c.kill();
     await sleep(200);
 

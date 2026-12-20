@@ -22,7 +22,7 @@
 #                             libdlt, dlt-receive, dlt-control and /etc/dlt.conf,
 #                             in Docker
 #   make target               head-unit binaries build/target/waze-on-cluster,
-#                             woc-aa-relays, and the daemons woc-recovery and
+#                             libwocpatch.so, and the daemons woc-recovery and
 #                             woc-journal (Rust, static: daemon/),
 #                             built in Docker (Ubuntu 18.04 amd64: gcc 7.5,
 #                             glibc 2.27, the unit's libstdc++ ABI), linked
@@ -119,11 +119,13 @@ test-bin: $(CPP_TESTS)
 # Make starts goals in this order: longest first by measured time, so the
 # pool ends on short tests. The recovery suites wait on real time and
 # start apart, with the journal keeper's between them.
-SLOW_TESTS = patchd_activate.coding patch aapd.socket aapd.hooks patchd_patch patchd_dlt patchd_activate.conflicts aapd.patcher \
+# aapd_test.js's socket and hooks parts test patchd's Android Auto side,
+# which this fork does not have (../../FORK.md); they are the original's.
+SLOW_TESTS = patchd_activate.coding patch patchd_patch patchd_dlt patchd_activate.conflicts aapd.patcher \
 	dlt_capture collect_logs patchd_activate.migration patchd_profile capture_host patch_report recovery aapd.head-unit aapd.recovery \
 	journal_keep patchd_activate.install recovery_boot aapd_locate rollback_conf
 QUICK_TESTS = journal_keep_native recovery_watcher locate undo patchd_profile_write inmem logs patchd_hud mutation conf patchd_view \
-	patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
+	patchd_no_aa patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
 	cinemo_view_locate logs_fw cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list projection x86_flow
 ROLLBACK_RUNS = $(addprefix node-rollback.,$(ROLLBACK_PART_IDS))
 NODE_RUNS = $(addprefix node-,$(SLOW_TESTS)) $(ROLLBACK_RUNS) $(addprefix node-,$(QUICK_TESTS))
@@ -306,7 +308,7 @@ target: daemons-target
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
 		make -s -j$(JOBS) BUILD=$(BUILD) CR=/cr target-in-docker
 
-target-in-docker: $(T)/waze-on-cluster $(T)/woc-aa-relays $(T)/libwocpatch.so
+target-in-docker: $(T)/waze-on-cluster $(T)/libwocpatch.so
 
 # The daemons for the head unit: static (musl), in the image
 # daemon/docker/Dockerfile pins, the crates Cargo.lock names; each checked

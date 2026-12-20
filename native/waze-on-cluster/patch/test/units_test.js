@@ -209,14 +209,14 @@ assert.deepStrictEqual(pd.ExecStopPost, ["-/bin/sh -c '[ -e /etc/systemd/system/
 var rec = unit('waze-on-cluster-recovery.service');
 assert.strictEqual(rec.ExecStart.length, 1);
 fallback(rec.ExecStart[0], 'woc-recovery', 'recovery.js', '', RECOVERY_MODES);
-['carplay', 'aapd'].forEach(function (svc) {
-    var b = unit(svc === 'aapd' ? 'waze-on-cluster-aa-boot.service' : 'waze-on-cluster-boot.service').ExecStart;
+['carplay'].forEach(function (svc) {
+    var b = unit('waze-on-cluster-boot.service').ExecStart;
     assert.strictEqual(b.length, 1);
     fallback(b[0].replace(/^-/, ''), 'woc-recovery', 'recovery.js', 'boot ' + svc, RECOVERY_MODES);
 });
-['waze-on-cluster-boot.service', 'waze-on-cluster-aa-boot.service'].forEach(function (name) {
+['waze-on-cluster-boot.service'].forEach(function (name) {
     assert.deepStrictEqual(unit(name).ExecStartPre, ["-/bin/sh -c 'd=/run/waze-on-cluster/layouts; " +
-        "mkdir -p \"$$d\" && chown hmi_5000:video \"$$d\" && chmod 2775 \"$$d\"'"], name + ': the layouts folder there before carplay and aapd start');
+        "mkdir -p \"$$d\" && chown hmi_5000:video \"$$d\" && chmod 2775 \"$$d\"'"], name + ': the layouts folder there before carplay starts');
 });
 assert(c.files.some(function (f) { return f.path === 'woc-recovery' && f.from === 'build/target/woc-recovery' && f.mode === '0755'; }), 'woc-recovery installed');
 assert(c.files.some(function (f) { return f.path === 'recovery.js'; }), 'recovery.js installed: the boot steps, the watcher\'s boot decision, an earlier release\'s unit');
@@ -239,7 +239,7 @@ console.log('ok   the DLT capture in patchd (root, after dlt.service, restored a
     var real = { 'woc-recovery': process.env.WOC_WATCHER, 'woc-journal': process.env.WOC_JOURNAL_KEEPER };
     if (!real['woc-recovery'] || !real['woc-journal']) { console.log('note: WOC_WATCHER or WOC_JOURNAL_KEEPER unset: the daemons\' own --check not run'); return; }
     function run(bin, args) { return cp.spawnSync(real[bin], args, { encoding: 'utf8', timeout: 5000, env: Object.assign({}, process.env, { WOC_STATE_DIR: '/nonexistent' }) }); }
-    assert.strictEqual(checked.length, 5, 'every unit command checked');
+    assert.strictEqual(checked.length, 4, 'every unit command checked');
     checked.forEach(function (x) {
         var r = run(x.bin, ['--check', x.mode]);
         assert.deepStrictEqual([r.status, r.stdout], [0, x.mode + '\n'], x.bin + ' --check ' + x.mode);

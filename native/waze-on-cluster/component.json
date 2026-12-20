@@ -34,11 +34,6 @@
       "mode": "0755"
     },
     {
-      "path": "woc-aa-relays",
-      "from": "build/target/woc-aa-relays",
-      "mode": "0755"
-    },
-    {
       "path": "woc-recovery",
       "from": "build/target/woc-recovery",
       "mode": "0755"
@@ -84,33 +79,13 @@
       "mode": "0644"
     },
     {
-      "path": "cinemo_aa_layouts_locate.js",
-      "from": "patch/cinemo_aa_layouts_locate.js",
-      "mode": "0644"
-    },
-    {
       "path": "safe_area.js",
       "from": "patch/safe_area.js",
       "mode": "0644"
     },
     {
-      "path": "aapd_patch.js",
-      "from": "patch/aapd_patch.js",
-      "mode": "0644"
-    },
-    {
-      "path": "aapd_locate.js",
-      "from": "patch/aapd_locate.js",
-      "mode": "0644"
-    },
-    {
       "path": "x86_flow.js",
       "from": "patch/x86_flow.js",
-      "mode": "0644"
-    },
-    {
-      "path": "aapd_conf.js",
-      "from": "patch/aapd_conf.js",
       "mode": "0644"
     },
     {
@@ -309,6 +284,10 @@
       "mode": "0644"
     }
   ],
+  "leftOut": [
+    "aapd_patch.js",
+    "aapd_conf.js"
+  ],
   "units": [
     {
       "name": "waze-on-cluster.socket",
@@ -325,11 +304,6 @@
     {
       "name": "waze-on-cluster-boot.service",
       "from": "systemd/waze-on-cluster-boot.service",
-      "runsInSafeMode": true
-    },
-    {
-      "name": "waze-on-cluster-aa-boot.service",
-      "from": "systemd/waze-on-cluster-aa-boot.service",
       "runsInSafeMode": true
     },
     {
@@ -376,10 +350,6 @@
       "target": "multi-user.target"
     },
     {
-      "unit": "waze-on-cluster-aa-boot.service",
-      "target": "multi-user.target"
-    },
-    {
       "unit": "waze-on-cluster-recovery.service",
       "target": "multi-user.target"
     },
@@ -402,28 +372,18 @@
       "unit": "carplay.service",
       "name": "50-waze-on-cluster.conf",
       "from": "systemd/carplay.service.d/50-waze-on-cluster.conf"
-    },
-    {
-      "unit": "aapd.service",
-      "name": "50-waze-on-cluster.conf",
-      "from": "systemd/aapd.service.d/50-waze-on-cluster.conf"
     }
   ],
   "recmgr": [
     "carplay",
-    "aapd",
     "waze-on-cluster",
     "waze-on-cluster-patchd",
     "waze-on-cluster-boot",
-    "waze-on-cluster-aa-boot",
     "waze-on-cluster-recovery",
     "waze-on-cluster-capture",
     "waze-on-cluster-journal",
     "waze-on-cluster-logs",
     "waze-on-cluster-logs-fw"
-  ],
-  "crashNames": [
-    "aapd"
   ],
   "restart": [
     "waze-on-cluster.service",

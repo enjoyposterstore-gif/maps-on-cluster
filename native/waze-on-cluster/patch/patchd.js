@@ -1,27 +1,26 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* patchd — the root helper that applies and reverts the carplay and Android
- * Auto patches when the iDrive app asks, so no shell is needed. It is the
- * same model as mgu-updater: a root daemon on a /dev/shm socket
+/* patchd — the root helper that applies and reverts the carplay patch when
+ * the iDrive app asks, so no shell is needed. It is the same model as
+ * mgu-updater: a root daemon on a /dev/shm socket
  * (root:tm_oap_app, 0660) that the unprivileged app drives.
  *
  * It does two privileged things. On an apply/revert request it plans the
- * patch in memory with the vetted patcher (carplay_patch.js, aapd_patch.js,
- * which refuse an unknown binary) and arms it (inmem.js), or turns it off; a
+ * patch in memory with the vetted patcher (carplay_patch.js,
+ * which refuses an unknown binary) and arms it (inmem.js), or turns it off; a
  * patch an earlier release wrote to the files is put back first, from
  * verified backups, with / remounted read-write only for that write. The
  * change takes effect when the service next starts: patchd restarts carplay
  * only when recmgr loaded its restart entry this boot and systemd loaded the
- * tool's drop-in for it (restartBlocked), else at the next head-unit start;
- * aapd's change always waits for the next head-unit start.
+ * tool's drop-in for it (restartBlocked), else at the next head-unit start.
  * It applies no patch on its own. Each status read of a patcher also
  * leaves its build's patch report on tmpfs for the Store's usage
  * statistics (patch_report.js), and REPORT_AFTER_MS after its start it
- * reads both at the lowest priority, so every start reports. Capture
+ * reads it at the lowest priority, so every start reports. Capture
  * commands go to the DLT capture service on its own socket, and so does the
  * follow that keeps DLT tracing ON for dlt-receive while a wireless CarPlay
- * or Android Auto session runs (followSync); reading logs changes nothing. Started with --dlt-capture (its unit),
+ * session runs (followSync); reading logs changes nothing. Started with --dlt-capture (its unit),
  * the daemon runs that service too (dlt_capture.js host, captureCheck): a
  * failure of it restarts the service, never the daemon, and its lines are
  * kept apart from the daemon's own log. It also reads which Wi-Fi band wireless CarPlay
@@ -39,16 +38,11 @@
  *                    stream sink (the bridge accepts a stream where it rejects a
  *                    file); fifo = file:// FIFO sink
  *                  {"cmd":"revert"}
- *                  {"cmd":"aa-apply"} | {"cmd":"aa-revert"}   the Android Auto patch
- *                  {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
- *                                   save the choice and, with the patch on,
- *                                   plan it again (one change per DENSITY_SPACING_MS)
  *                  {"cmd":"reboot"} activate a deferred patch with a normal
  *                                   head-unit restart through NSM (so carplay
- *                                   and aapd next start from the patched
- *                                   binaries). Only while a change, CarPlay's
- *                                   or Android Auto's, is pending; never
- *                                   stops/restarts carplay or aapd.
+ *                                   next starts with the patch). Only while a
+ *                                   change is pending; never stops/restarts
+ *                                   carplay.
  *                                   reboot-reply carries ok/reason.
  *                  {"cmd":"logs"}   carplay + marker + avb + audio log lines, dlt-receive health, patchd log,
  *                                   the capture service's log ("capture")
@@ -137,11 +131,10 @@
  *                                   (capture-reply to the asker; every client gets
  *                                   ev capture, also once a second)
  *   patchd -> app  {"ev":"status","state":...,"panel":...,"mode":...,"res":...,"safe":...,"reason":...,"carplay":...,
- *                   "pending":...,"conflict":...,"removable":...,"busy":...,"restart":...,"aa":...}
+ *                   "pending":...,"conflict":...,"removable":...,"busy":...,"restart":...}
  *                    state: original | patched | unknown | busy | error
  *                    removable: Remove patch would change carplay now (a
- *                    patch of ours on disk, waiting for a restart or not);
- *                    aa.removable the same for aapd and aapd.conf
+ *                    patch of ours on disk, waiting for a restart or not)
  *                    mode (when patched): fifo | udp | avb
  *                    res, safe (when the IC_HIGH geometry is patched): the
  *                    advertised size "WxH" and its safe area "WxH+X+Y", else
@@ -159,23 +152,13 @@
  *                    start; state is unknown with that reason until then)
  *                    pending: apply | revert, while a written change waits for
  *                    the next head-unit start (carplay is then deferred)
- *                    aa: Android Auto's patch, {state, reason, conflict, pending,
- *                    aapd (deferred), dpi and diskCard (on disk),
- *                    runDpi and runCard (while pending: what aapd runs until
- *                    the next start, null for no patch), density and card
- *                    (chosen), densities [min, max, step], changeAt (while a
- *                    density or card change is refused: when one is taken
- *                    again), error (why the last Android Auto change failed)}
- *                    busy: carplay | aa | restart while an operation runs, else null
+ *                    busy: carplay | restart while an operation runs, else null
  *                    restart: {state: idle | restarting | failed, code (when
  *                    failed: refused, stayed or error), reason, possibleAt
  *                    (while the restart limit holds: when one is taken again)}
  *                    recovered: n, while the original boot recovery restored
- *                    after n failed head-unit starts is on disk (also in aa,
- *                    with recoveredWhy: crash when the patched aapd
- *                    crashed, boot for failed head-unit starts)
+ *                    after n failed head-unit starts is on disk
  *                    removed: "user" while Remove patch keeps the patch off
- *                    (also in aa)
  *                    wifi: {band: "5" | "2.4", iface, freq (MHz)} while
  *                    CarPlay runs over Wi-Fi and its band is known, else
  *                    null (wifi_band.js); a status goes out when it changes
@@ -209,24 +192,25 @@
  * Install-time activation (the deploy tool's activate and deactivate hooks,
  * run as root once a version is in place and before it is removed):
  *
- *   patchd.js activate     arms in memory what each Patch button applies, over
+ *   patchd.js activate     arms in memory what the Patch button applies, over
  *                          the original or an older patch of ours (put back
  *                          first), on any build the patcher plans (on trial
  *                          until it ran healthy on this car), unless the user
  *                          or boot recovery turned it off or a conflict
  *                          stands; never stops or restarts
- *                          carplay or aapd: the change waits for the next
- *                          head-unit start (pending apply). Once per unit, on
+ *                          carplay: the change waits for the next head-unit
+ *                          start (pending apply). Once per unit, on
  *                          HIGH F, it also applies it over the original our
  *                          trusted backup holds (highfReset)
- *   patchd.js deactivate   turns both patches off (pending revert), puts back
- *                          an older patch of ours and drops our backups
+ *   patchd.js deactivate   turns the patch off (pending revert), puts back an
+ *                          older patch of ours and drops our backup
  *
  * Each prints a JSON line last: "status" what it did, "reboot" why a head-unit
  * start is needed. It exits non-zero only when it changed nothing and could
  * not do its job (the install is then rolled back, the removal refused); a
  * refusal of the patcher to touch a binary it does not know is a conflict,
- * not a failure.
+ * not a failure. Both also clear what a version before 0.20.0 left of Android
+ * Auto (forgetAa).
  *
  * Node 8.16.2 on the unit. No dependencies.
  */
@@ -262,40 +246,26 @@ var LOGS_GROUP = process.env.WOC_PATCH_LOGS_GROUP || 'systemd-journal';
 var MOUNT = process.env.WOC_MOUNT || '/bin/mount';
 var PROC_MOUNTS = process.env.WOC_PROC_MOUNTS || '/proc/mounts';
 
-var AA_PATCHER = process.env.WOC_AAPD_PATCHER || path.join(HERE, 'aapd_patch.js');
-var AAPD = process.env.WOC_AAPD || '/usr/bin/aapd';
-var AAPD_CONF = process.env.WOC_AAPD_CONF || '/etc/aapd.conf';
 /* The cluster coding the patchers read (coding.js). */
 var KOMBI = require('./coding.js').kombiDir();
-var aapdConf = require('./aapd_conf.js');
-/* The density the owner chose for Android Auto, and the head-unit restarts
- * asked for, kept across updates. */
+/* The head-unit restarts asked for, kept across updates. */
 var STATE_DIR = process.env.WOC_STATE_DIR || '/var/opt/waze-on-cluster';
-var AA_DPI_FILE = path.join(STATE_DIR, 'aa-density');
-var AA_CARD_FILE = path.join(STATE_DIR, 'aa-card');
-/* With the turn card hidden, the crop waze-on-cluster.service passes to the
- * render (EnvironmentFile): the card's rows grow with the density. The
- * shipped waze-on-cluster.conf holds the crop for the card shown. */
-var AA_CROP_ENV = path.join(STATE_DIR, 'aa-crop.env');
+var PROC_DIR = process.env.WOC_PROC || '/proc';
 var REBOOTS_FILE = path.join(STATE_DIR, 'reboots.json');
-/* The targets the HIGH F reset is done with (highfReset): { carplay, aa },
- * each "applied", "left" or "user". */
+/* Whether the HIGH F reset is done with (highfReset): { carplay: "applied",
+ * "left" or "user" }. */
 var HIGHF_MARKER = path.join(STATE_DIR, 'highf-repatched');
 /* The boot a restart was asked for in: boot recovery takes the end of that
  * boot for an orderly one. */
 var RESTART_FILE = path.join(STATE_DIR, 'restart-requested');
-/* A density or turn-card change plans a new copy of aapd.conf: at most one
- * per DENSITY_SPACING_MS. A head-unit restart at most one per
- * REBOOT_SPACING_MS, across patchd restarts too. */
-var DENSITY_SPACING_MS = parseInt(process.env.WOC_DENSITY_SPACING_MS, 10) || 10000;
+/* A head-unit restart at most one per REBOOT_SPACING_MS, across patchd
+ * restarts too. */
 var REBOOT_SPACING_MS = 10 * 60 * 1000;
 /* The deploy tool SIGKILLs a hook after 120 s (mgu-deploy hookTimeoutMs).
  * A hook ends by HOOK_DEADLINE_MS: every command it runs is cut to what is
- * left, keeping RO_RESERVE_MS for putting / back read-only, and Android
- * Auto's step starts only with AA_HOOK_MIN_MS left. */
+ * left, keeping RO_RESERVE_MS for putting / back read-only. */
 var HOOK_DEADLINE_MS = parseInt(process.env.WOC_HOOK_DEADLINE_MS, 10) || 105000;
 var RO_RESERVE_MS = 22000;
-var AA_HOOK_MIN_MS = 40000;
 function monoMs() { var h = process.hrtime(); return h[0] * 1000 + Math.floor(h[1] / 1e6); }
 var hookDeadline = 0;
 function tmo(ms) { return hookDeadline ? Math.max(1000, Math.min(ms, hookDeadline - monoMs() - RO_RESERVE_MS)) : ms; }
@@ -306,16 +276,14 @@ var OP_LOCK_WAIT_MS = parseInt(process.env.WOC_OP_LOCK_WAIT_MS, 10) || 15000;
 
 var clients = [];
 var logLines = [];
-var busy = null;             /* the target an operation runs for: 'carplay' | 'aa' */
+var busy = null;             /* the target an operation runs for: 'carplay' */
 var rebooting = false;       /* a reboot was requested; ignore further requests */
 var quitting = false;        /* SIGTERM: finish the active patch operation */
-var lastDensityAt = -Infinity;
-var aaError = null;          /* why the last Android Auto change failed, until one succeeds */
 var restartFail = null;      /* the last restart that failed: {code, reason}, until the next is taken */
 
 /* A deferred patch is activated by a normal head-unit restart, which makes
- * carplay and aapd start from the patched binaries. Never a systemctl
- * stop/restart of either (that power-cycles the unit via the crash
+ * carplay start from the patched binary. Never a systemctl
+ * stop/restart of it (that power-cycles the unit via the crash
  * handler). The restart is the Node State Manager's, the request the HMI's
  * own restart sends (reason 7, Application; a normal shutdown), so every
  * shutdown client gets its shutdown event; systemd's reboot stops BMW's
@@ -803,8 +771,7 @@ function markerStale(m) {
 
 /* The written change waiting for the next head-unit start, or null:
  * { action: "apply" | "revert" | null (a marker without one), reason, by:
- * "removal" for the tool's removal, else null, run: Android Auto's
- * {dpi, card} running until then (null: no patch), when the marker has it }.
+ * "removal" for the tool's removal, else null }.
  * A marker from an earlier boot is removed: its change is in effect. */
 function readPending(t) {
     var text = readText(t.pending);
@@ -818,7 +785,7 @@ function readPending(t) {
     }
     if (p && (p.action === 'apply' || p.action === 'revert')) {
         return { action: p.action, reason: t.reasons[p.action], by: p.by === 'removal' ? 'removal' : null,
-                 run: p.hasOwnProperty('run') ? p.run : undefined, extra: typeof p.extra === 'string' ? p.extra : undefined };
+                 extra: typeof p.extra === 'string' ? p.extra : undefined };
     }
     return { action: null, reason: t.reasons.apply, by: null };
 }
@@ -827,16 +794,14 @@ function readPending(t) {
 var markBy = null;
 
 /* World-readable, so the app can read it while patchd is not running yet (a
- * fresh install waits for the next head-unit start to start it). run:
- * Android Auto's {dpi, card} running until then (null: no patch), when
- * known (aaRunning). extra: the SHA-256s of the target's other files
+ * fresh install waits for the next head-unit start to start it).
+ * extra: the SHA-256s of the target's other files
  * (t.extra) the running service read, so a change undone before the
  * head-unit start is known to leave nothing waiting. */
-function writePending(t, action, run, extra) {
+function writePending(t, action, extra) {
     try {
         var m = { action: action, reason: t.reasons[action], boot: bootId() };
         if (markBy) m.by = markBy;
-        if (t === AA && run !== undefined) m.run = run;
         if (extra !== undefined) m.extra = extra;
         fs.writeFileSync(t.pending, JSON.stringify(m) + '\n', { mode: 0o644 });
         fs.chmodSync(t.pending, 0o644);
@@ -895,11 +860,7 @@ function editState(text, known) {
 }
 
 var cpCache = null;          /* { st, key, pid } */
-var aaCache = null;          /* { st, key, pid } */
-function invalidateStatusCache(t) {
-    if (!t || t === CP) cpCache = null;
-    if (!t || t === AA) aaCache = null;
-}
+function invalidateStatusCache() { cpCache = null; }
 function statKey(files) {
     return files.map(function (f) {
         if (!f) return '-';
@@ -911,10 +872,6 @@ function statusStatKey(t) {
     var ip = inmem.paths(t.name);
     var files = [t.target, t.target + '.woc-orig', record.recordPath(t.target), t.pending,
         ip.record, ip.plan, ip.env, ip.result, ip.err];
-    if (t === AA) {
-        files.push(AAPD_CONF, AAPD_CONF + '.woc-orig', AA_DPI_FILE, AA_CARD_FILE, AA_CROP_ENV);
-        if (ip.copies && ip.copies[0]) files.push(ip.copies[0].state, ip.copies[0].run);
-    }
     return statKey(files) + '|' + require('./coding.js').folderKey(KOMBI);
 }
 function cacheHit(t, entry) {
@@ -929,19 +886,19 @@ function cacheHit(t, entry) {
  * enabled) that does not run because of this tool itself: its patcher
  * fails, its plan could not be made, or arming it failed. A head
  * unit or coding the patch refuses, any other conflict, a patch turned off
- * (by the owner or by boot recovery), a change waiting for the next start
- * and no Android Auto are not: the app shows those. Each read that
+ * (by the owner or by boot recovery) and a change waiting for the next start
+ * are not: the app shows those. Each read that
  * concluded sets its patch's entry (one cut off by its timeout leaves it as
- * it was); the daemon writes the file once both patches were read, and
- * again only when the text changes. */
+ * it was); the daemon writes the file only when the text changes. */
 var STATUS_FILE = path.join(STATE_DIR, 'status.json');
 var problems = null;   /* the daemon's entries by target name; the install hooks keep none */
 /* Boot recovery, the install hooks and the Patch buttons plan and arm
- * outside patchd's reads: the daemon reads both patches again when a
- * record or an arm error changed (problemFiles), checked this often. */
+ * outside patchd's reads: the daemon reads the patch again when its
+ * record or arm error changed (problemFiles), checked this often. */
 var PROBLEM_POLL_MS = parseInt(process.env.WOC_PROBLEM_POLL_MS, 10) || 30000;
 function problemFiles() {
-    return statKey([CP, AA].reduce(function (a, t) { var p = inmem.paths(t.name); return a.concat(p.record, p.armError); }, []));
+    var p = inmem.paths(CP.name);
+    return statKey([p.record, p.armError]);
 }
 
 /* The message of a JavaScript error a text holds ("Error: Cannot find
@@ -980,14 +937,6 @@ function problemOf(t, st) {
     return st.diskConflict ? null : st.fault || null;
 }
 
-/* The Store's line for the entries: one per patch, or one for both when
- * they say the same. */
-function problemLine(p) {
-    if (p.carplay && p.carplay === p.aapd) return 'CarPlay and Android Auto patches not working: ' + p.carplay;
-    return [p.carplay ? 'CarPlay patch not working: ' + p.carplay : null, p.aapd ? 'Android Auto patch not working: ' + p.aapd : null]
-        .filter(Boolean).join('; ') || null;
-}
-
 /* STATUS_FILE with problem set to text (null: none), its other fields
  * kept; written only when that changes, and removed when nothing is left. */
 function writeProblem(text) {
@@ -1003,25 +952,23 @@ function writeProblem(text) {
     } catch (e) { log('writing ' + STATUS_FILE + ': ' + e.message); }
 }
 
-/* A status read of t ended with st: the Store's line follows it. While
- * the other patch's read runs, that read writes the line for both. */
+/* A status read of t ended with st: the Store's line follows it. */
 function noteProblem(t, st) {
     if (!problems) return;
     var p = problemOf(t, st);
     if (p !== undefined) problems[t.name] = p;
-    if ((t === CP ? aaInFlight : statusWaiters) || !(CP.name in problems && AA.name in problems)) return;
-    writeProblem(problemLine(problems));
+    if (CP.name in problems) writeProblem(problems.carplay ? 'CarPlay patch not working: ' + problems.carplay : null);
 }
 
 /* Each status read's patch report, for the Store's usage statistics
  * (patch_report.js): on tmpfs, rewritten only when it changes. */
 var publishReport = patchReport.writer(HERE, function (m) { log(m); });
-/* Every start reads both patches' state for the report, whether or not the
+/* Every start reads the patch's state for the report, whether or not the
  * app asks for a status, REPORT_AFTER_MS after patchd starts: well before
  * the Store's updater can send its day's ping (its first check, a minute
  * after it starts, sends it), so the ping carries this start's report. So
- * as not to load the head unit's start, that read runs carplay's patcher,
- * then aapd's (each holds about 200 MB while it reads), at the lowest CPU
+ * as not to load the head unit's start, that read runs carplay's patcher
+ * (which holds about 200 MB while it reads) at the lowest CPU
  * priority (lowly), which an I/O scheduler that takes priorities turns
  * into the lowest best-effort I/O priority. An app that asks meanwhile
  * waits for that read. */
@@ -1122,7 +1069,7 @@ function readState(cb, fresh, low) {
 /* The status of t's patch in memory over the files' (st, changed in
  * place): with an enabled record for the files as they are, the state the
  * overlay of its plan says (the patcher's overlay), patched while the
- * running process runs the plan (runsPatch), else waiting for the next
+ * running process runs the plan, else waiting for the next
  * start, or a conflict with the library's reason where it refused for the
  * running process; with the record turned off and the process still
  * running the patch, the removal waiting. st[t.svc]: deferred while a
@@ -1151,14 +1098,12 @@ function inmemOverlay(t, st, low, cb) {
             if (rec.enabled === false && rec.by === 'user') st.removed = 'user';
             if (rec.by === 'recovery' && inmem.describes(t.name, rec)) {
                 st.recovered = rec.fails || 1;
-                if (t === AA) { st.recoveredWhy = rec.why === 'crash' ? 'crash' : 'boot'; st.recoveredRev = rec.rev || 1; }
             }
             if (mem === 'patched') { st.state = 'unknown'; st.reason = t.reasons.revert; st[t.svc] = 'deferred'; st.pending = 'revert'; st.removable = false; }
             cb();
             return;
         }
-        var args = t === AA ? ['overlay'].concat(AA_FILES, ['--plan', inmem.paths('aapd').plan, '--conf-copy', inmem.paths('aapd').copies[0].state])
-            : ['overlay', '--target', TARGET, '--plan', inmem.paths('carplay').plan];
+        var args = ['overlay', '--target', TARGET, '--plan', inmem.paths('carplay').plan];
         patcherRead([t.patcher].concat(args), low, 15000, function (err, out, errOut) {
             var text = (out || '') + '';
             if (err || !/^overlay:\s+ok$/m.test(text)) {
@@ -1174,9 +1119,9 @@ function inmemOverlay(t, st, low, cb) {
             var es = t.overlayState(text);
             Object.keys(es.show).forEach(function (k) { st[k] = es.show[k]; });
             st.removable = true;
-            st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : codingConflict(st.coding, t) || foreignStart(t);
+            st.conflict = headUnit.refused() ? notSupported(headUnit.refused()) : codingConflict(st.coding) || foreignStart(t);
             var res = inmem.result(t.name);
-            var running = runsPatch(t, pid, mem);
+            var running = mem === 'patched';
             if (!running && !inmem.armed(t.name)) {
                 /* Planned but not armed (the library or the unit's user
                  * missing, /run not writable): the next start runs stock,
@@ -1190,20 +1135,14 @@ function inmemOverlay(t, st, low, cb) {
                 if (armErr) st.fault = 'could not be armed (' + armErr.split('\n')[0] + ')';
             } else if (running) {
                 st.state = es.state; st.mode = es.mode; st.reason = es.reason; st[t.svc] = null;
-                /* aapd runs the plan; a crop override the render reads at
-                 * its start still waits for the head-unit start. */
-                var waiting = t === AA ? readPending(AA) : null;
-                if (waiting && waiting.action === 'apply') { st.state = 'unknown'; st.reason = waiting.reason; st[t.svc] = 'deferred'; st.pending = 'apply'; st.run = waiting.run; }
-                else st.pending = null;
+                st.pending = null;
             } else if (res && res.pid === pid && res.applied === false) {
                 /* The library refused for the running process: a restart
                  * would not change that. */
                 st.state = 'unknown'; st.mode = null; st[t.svc] = null; st.pending = null;
                 st.conflict = st.conflict || 'not applied in memory: ' + (res.why || 'no reason given');
             } else {
-                var marker = readPending(t);
                 st.state = 'unknown'; st.mode = null; st.reason = t.reasons.apply; st[t.svc] = 'deferred'; st.pending = 'apply';
-                if (t === AA) st.run = marker && marker.action === 'apply' ? marker.run : mem === 'patched' ? undefined : null;
             }
             cb();
         });
@@ -1217,15 +1156,6 @@ function cpOverlayState(text) {
     return { state: es.state, mode: es.mode, reason: es.reason, show: { panel: es.panel, res: es.res, safe: es.safe, safeDefault: es.safeDefault, mapurl: es.mapurl } };
 }
 
-/* aapd's: every site patched and the geometry of the copy it reads. */
-function aaOverlayState(text) {
-    function get(k) { var m = new RegExp('^' + k + ':\\s+(.*)$', 'm').exec(text); return m ? m[1] : ''; }
-    var g = /^PATCHED \((\d+) dpi, card (\w+)/.exec(get('geometry'));
-    var all = ['gate', 'selfstart-call', 'selfstart-guard', 'screen'].every(function (k) { return get(k) === 'PATCHED'; }) &&
-        /^(PATCHED|NOT APPLIED)/.test(get('readystart')) && /^(REDIRECTED|PATCHED)/.test(get('redirect'));
-    return { state: all && g ? 'patched' : 'unknown', mode: null, reason: all && g ? null : 'the plan does not read patched', show: { dpi: g ? Number(g[1]) : null, diskCard: g ? g[2] : null } };
-}
-
 /* The failed head-unit starts after which boot recovery restored the
  * original that is on disk now, or null (patch_record.js). */
 function recovered(target) {
@@ -1233,124 +1163,11 @@ function recovered(target) {
     return rec && rec.by === 'recovery' ? rec.fails || 1 : null;
 }
 
-/* Why boot recovery restored the original aapd on disk now: 'crash' (the
- * patched aapd crashed) or 'boot' (failed head-unit starts), and the patch
- * revision it removed
- * (aapd_patch.js PATCH_REV, 1 for a record without one); null otherwise. */
-function recoveredAa() {
-    var rec = record.current(AAPD);
-    return rec && rec.by === 'recovery' ? { why: rec.why === 'crash' ? 'crash' : 'boot', rev: rec.rev || 1 } : null;
-}
-var _aaPatchRev = null;
-function aaPatchRev() {
-    if (_aaPatchRev === null) _aaPatchRev = require('./aapd_patch.js').PATCH_REV;
-    return _aaPatchRev;
-}
-/* The revision a turned-off record must reach to stay off: 2 for this
- * version's own plan of a build without the ready start's site, else
- * aapd_patch.js's PATCH_REV, so an earlier release's record at revision 2
- * (0.13.x) is planned again. */
-function aaPlanRev(rec) { return rec.v >= 2 && Array.isArray(rec.edits) && rec.edits.indexOf('readystart') < 0 ? 2 : aaPatchRev(); }
-
-/* The Android Auto patch as aapd_patch.js status reads it: { state:
- * original | patched | unknown | absent, reason, conflict, pending, dpi (the
- * density on disk), density (the chosen one), restorable, backup, known,
- * binary }. Only one read runs at a time; a caller meanwhile gets that
- * read's state, or with fresh, a read that starts after it (one an
- * operation takes, so nothing read before its command arrived decides it).
- * `low`: at the lowest priority (patcherRead). */
-var aaState = { state: 'unknown', density: aaDensity(), card: aaCard() };
-var aaInFlight = false;
-var aaWaiters = [];   /* callers of the read in flight */
-var aaFresh = [];     /* callers waiting for a read that starts after the one in flight */
-function readAaState(cb, fresh, low) {
-    if (fresh === false) {
-        var hit = cacheHit(AA, aaCache);
-        if (hit) { cb(hit); return; }
-    }
-    if (aaInFlight) {
-        (fresh ? aaFresh : aaWaiters).push(cb);
-        return;
-    }
-    aaInFlight = true;
-    var keyBefore = statusStatKey(AA);
-    function done(st) {
-        noteProblem(AA, st);
-        aaInFlight = false;
-        aaState = st;
-        if (!st.unreadable && statusStatKey(AA) === keyBefore) aaCache = { st: st, key: keyBefore, pid: st._pid || 0 };
-        cb(st);
-        aaWaiters.splice(0).forEach(function (w) { w(st); });
-        var waiting = aaFresh.splice(0);
-        if (waiting.length) readAaState(function (next) { waiting.forEach(function (w) { w(next); }); }, true);
-    }
-    patcherRead([AA_PATCHER, 'status', '--target', AAPD, '--conf', AAPD_CONF, '--kombi', KOMBI], low, 15000, function (err, out, errOut) {
-        var text = (out || '') + '';
-        publishReport(patchReport.parse(text));
-        function get(k) { var m = new RegExp('^' + k + ':\\s+(.*)$', 'm').exec(text); return m ? m[1] : ''; }
-        var st = { state: 'unknown', reason: null, conflict: null, dpi: null, density: aaDensity(), card: aaCard(), restorable: /^yes$/.test(get('restorable')),
-                   complete: !err && /^end:\s+complete$/m.test(text) };
-        if (!/^size:/m.test(text)) {
-            var gone = !fs.existsSync(AAPD);
-            st.state = gone ? 'absent' : 'unknown';
-            st.conflict = gone ? 'no Android Auto on this head unit' : 'aapd status unreadable: ' + (((errOut || '') + '').trim() || (err && err.message));
-            st.unreadable = !gone;
-            if (!gone) st.failed = patcherFailed(err, text, errOut);
-            if (!gone && !st.failed) st.inconclusive = true;
-            done(st);
-            return;
-        }
-        /* OUTDATED: an edit of ours as an earlier release wrote it, which
-         * an apply brings up to date. */
-        var edits = ['gate', 'selfstart-call', 'selfstart-guard', 'screen'].map(get).map(function (e) { return e === 'OUTDATED' ? 'PATCHED' : e; }), geom = get('geometry');
-        st.ours = edits.indexOf('PATCHED') >= 0 || /^PATCHED/.test(geom);
-        var dpi = /^PATCHED \((\d+) dpi, card (\w+)/.exec(geom), coding = codingOf(get('coding'));
-        var backup = get('backup') !== 'none', known = !/^NO/.test(get('known')), pristine = /^yes, pristine/.test(get('known'));
-        var unknownWhy = /^NO — (.*)$/.exec(get('known')), confWhy = /^UNKNOWN \((.*)\)$/.exec(geom);
-        st.foreign = get('foreign') === 'yes';
-        st.coding = coding;
-        st.dpi = dpi ? Number(dpi[1]) : null;
-        st.diskCard = dpi ? dpi[2] : null;
-        st.known = known;
-        st.backup = backup;
-        st.undo = get('undo');
-        /* Our backups beside another aapd (a firmware update): not ours to
-         * undo, so a removal leaves it, as carplay's does. */
-        st.otherBuild = backup && !st.restorable && /another build/.test(get('restorable'));
-        st.replaced = st.otherBuild && get('replaced') === 'yes';
-        if (edits.every(function (e) { return e === 'PATCHED'; }) && dpi) st.state = 'patched';
-        else if (edits.every(function (e) { return e === 'ORIGINAL'; }) && geom === 'ORIGINAL') st.state = 'original';
-        else if (known) st.reason = 'partly patched; Android Auto\'s Patch button applies the rest';
-        st.binary = st.state;
-        var hu = headUnit.refused();
-        st.conflict = hu ? notSupported(hu) : codingConflict(coding, AA) || (
-              st.otherBuild && !st.replaced ? 'aapd is another build than our backup'
-            : !known && !backup ? 'not patchable' + (unknownWhy ? ': ' + unknownWhy[1] : '')
-            : !backup && !pristine ? AA.modified
-            : confWhy && !backup ? 'aapd.conf not usable: ' + confWhy[1]
-            : foreignStart(AA));
-        st.diskConflict = st.conflict;
-        st.failed = patcherFailed(err, text, errOut);
-        if (err && (err.killed || err.signal)) st.inconclusive = true;
-        st.recovered = recovered(AAPD);
-        var ra = recoveredAa();
-        if (ra) { st.recoveredWhy = ra.why; st.recoveredRev = ra.rev; }
-        var pending = readPending(AA);
-        if (pending) {
-            st.state = 'unknown'; st.reason = pending.reason; st.aapd = 'deferred'; st.pending = pending.action || 'apply'; st.pendingBy = pending.by;
-            st.run = pending.run;
-        }
-        inmemOverlay(AA, st, low, function () { done(st); });
-    });
-}
 /* The conflict of a coding a status read (codingOf: its name, or null when
  * it is unreadable), in the patchers' words (coding.js codingRefusal):
  * only iDrive 7 accepts unreadable coding as high_4_1. */
-function codingConflict(coding, target) {
-    if (headUnit.generation() === 8) {
-        if (target === AA) return 'no Android Auto patch on iDrive 8';
-        if (!coding) return 'not supported on this cluster (coding unreadable)';
-    }
+function codingConflict(coding) {
+    if (headUnit.generation() === 8 && !coding) return 'not supported on this cluster (coding unreadable)';
     return coding ? require('./coding.js').codingRefusal({ kombi: coding }) : null;
 }
 
@@ -1365,32 +1182,6 @@ function codingOf(text) {
  * app shows as not supported. */
 function notSupported(why) { return 'not supported on this car (' + why + ')'; }
 
-/* The density and turn-card setting the owner chose, else the defaults. */
-function aaDensity() {
-    var n = parseInt(readText(AA_DPI_FILE), 10);
-    return aapdConf.DENSITIES.indexOf(n) >= 0 ? n : aapdConf.DEFAULT_DPI;
-}
-function aaCard() {
-    var c = (readText(AA_CARD_FILE) || '').trim();
-    return aapdConf.CARDS.indexOf(c) >= 0 ? c : aapdConf.DEFAULT_CARD;
-}
-
-/* The crop override for card and dpi, null for the shipped one. */
-function cropEnv(card, dpi) { return card === 'hidden' ? 'WOC_SRC_CROP=-s src_crop=' + aapdConf.srcCrop(card, dpi) + '\n' : null; }
-
-function aaMsg(st) {
-    var m = { state: busy === 'aa' ? 'busy' : st.state, density: st.density, card: st.card, densities: [aapdConf.DENSITY_MIN, aapdConf.DENSITY_MAX, aapdConf.DENSITY_STEP],
-              removable: !!(st.restorable || st.removable) };
-    /* While a change runs, the line says so; the values on disk stay. */
-    if (busy !== 'aa') ['reason', 'conflict', 'aapd', 'recovered', 'recoveredWhy', 'removed'].forEach(function (k) { if (st[k]) m[k] = st[k]; });
-    ['pending', 'dpi', 'diskCard'].forEach(function (k) { if (st[k]) m[k] = st[k]; });
-    if (st.pending && st.run !== undefined) { m.runDpi = st.run ? st.run.dpi : null; m.runCard = st.run ? st.run.card : null; }
-    var densityLeft = lastDensityAt + DENSITY_SPACING_MS - monoMs();
-    if (densityLeft > 0) m.changeAt = Date.now() + Math.ceil(densityLeft);
-    if (aaError) m.error = aaError;
-    return m;
-}
-
 /* The restart's state for the app: restarting, or the last one that failed,
  * and while the limit holds, when a request is taken again. */
 function restartMsg() {
@@ -1401,12 +1192,10 @@ function restartMsg() {
     return m;
 }
 
-function status(extra, aaExtra, opts) {
+function status(extra, opts) {
     var fresh = opts && opts.fresh === true ? true : false;
     var sock = opts && opts.sock ? opts.sock : null;
-    var st = null, aa = null, left = 2;
-    function done() {
-        if (--left) return;
+    readState(function (st) {
         var cpBusy = busy === 'carplay';
         /* safe: null for the default (the protocol, above) */
         var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safeDefault ? null : st.safe, mapurl: st.mapurl,
@@ -1418,8 +1207,6 @@ function status(extra, aaExtra, opts) {
         if (!cpBusy && st.recovered) msg.recovered = st.recovered;
         if (!cpBusy && st.removed) msg.removed = st.removed;
         if (extra) Object.keys(extra).forEach(function (k) { msg[k] = extra[k]; });
-        msg.aa = aaMsg(aa);
-        if (aaExtra) Object.keys(aaExtra).forEach(function (k) { msg.aa[k] = aaExtra[k]; });
         msg.wifi = wifi ? wifi.current() : null;
         msg.own_settings = ownSettings();
         ensureViewFiles();
@@ -1431,9 +1218,7 @@ function status(extra, aaExtra, opts) {
             if (!sock || dropped) layoutsPendingNow = msg.layouts_pending;
         }
         if (sock && !dropped) reply(sock, msg); else send(msg);
-    }
-    readState(function (s) { st = s; done(); }, fresh);
-    readAaState(function (a) { aa = a; done(); }, fresh);
+    }, fresh);
 }
 
 function remount(rw, cb) {
@@ -1470,17 +1255,14 @@ function remountRo(tries, cb) {
  * loaded the tool's drop-in, whose SuccessExitStatus=SIGKILL keeps the kill
  * from failing carplay.service and so from running its
  * OnFailure=mediaddpserver_kill.service, which restarts the head unit
- * (PATCH.md "Activation"). aapd is never restarted (t.restartRefused): an
- * aapd started while the head unit runs gets no touch or controller input
- * until the next head-unit start. Otherwise a change is left to take effect
- * at the next head-unit start. */
+ * (PATCH.md "Activation"). Otherwise a change is left to take effect at the
+ * next head-unit start. */
 var recmgrLoaded = require('./recmgr_list.js').recmgrLoaded;
 var parseShow = inmem.parseShow;
 var DROPIN = process.env.WOC_CARPLAY_DROPIN || '/etc/systemd/system/carplay.service.d/50-waze-on-cluster.conf';
 
 /* cb(null) when t's service may be restarted, else cb(why not). */
 function restartBlocked(t, cb) {
-    if (t.restartRefused) { cb(t.restartRefused); return; }
     if (!recmgrLoaded(t.name)) { cb('recmgr did not load a ' + t.name + ' restart entry this boot'); return; }
     if (!t.dropin) { cb(null); return; }
     cp.execFile('systemctl', ['show', t.unit, '-p', 'DropInPaths'], { timeout: 15000 }, function (err, out) {
@@ -1507,22 +1289,13 @@ var PENDING_REASON = {
 var CP = { name: 'carplay', unit: 'carplay.service', target: TARGET, patcher: PATCHER, running: TARGET + '.woc-running',
            pending: PENDING, killed: path.join(path.dirname(SOCK), 'carplay-killed'), dropin: DROPIN, reasons: PENDING_REASON, extra: [],
            svc: 'carplay', modified: 'carplay was modified by something else', overlayState: cpOverlayState };
-var AA = { name: 'aapd', unit: 'aapd.service', target: AAPD, patcher: AA_PATCHER, running: AAPD + '.woc-running',
-           pending: path.join(path.dirname(SOCK), 'aa-pending'),
-           /* aapd reads aapd.conf when it starts: a change there needs a start too. */
-           extra: [AAPD_CONF],
-           restartRefused: 'aapd restarted on its own leaves Android Auto without touch input',
-           reasons: { apply: 'Android Auto patch armed in memory; takes effect at the next head-unit start',
-                      revert: 'Android Auto patch removed; aapd runs as it ships from the next head-unit start' },
-           svc: 'aapd', modified: 'aapd was modified by something else', overlayState: aaOverlayState };
-
 /* Restart t's service: SIGKILL its main process, wait until systemd has
  * reaped it, `systemctl start` it, and confirm the unit is active. A systemd
  * stop or restart power-cycles the head unit (carplay dumps core on
  * SIGTERM), so neither is used, not even as a fallback: no
  * main PID, a failed start or a unit that never becomes active is an error.
  * Each wait is bounded (RESTART_TRIES x RESTART_POLL_MS). Only called when
- * restartBlocked found nothing, so never for aapd. */
+ * restartBlocked found nothing. */
 var RESTART_POLL_MS = parseInt(process.env.WOC_RESTART_POLL_MS, 10) || 250;
 var RESTART_TRIES = 40;
 function restartUnit(t, cb) {
@@ -2070,7 +1843,7 @@ function settleHeld(t) {
 
 /* Removes the links nothing executes, / read-write only for that. */
 function dropUnusedRunning(cb) {
-    var stale = [CP, AA].filter(function (t) { return staleHeld(t).length > 0; });
+    var stale = [CP].filter(function (t) { return staleHeld(t).length > 0; });
     if (!stale.length) { cb(); return; }
     lock.acquire(5000, function (got) {
         if (!got) { log('remount lock busy; unused links wait for the next write window'); cb(); return; }
@@ -2106,15 +1879,15 @@ function sameInode(a, b) {
  * change undone), and nothing else it reads at start (t.extra), moves the
  * running binary's own file back into place, so nothing is pending
  * and no unlinked file stays open; when the service started meanwhile from
- * the file the change replaced (or, for aapd, the one it wrote), the change
+ * the file the change replaced, the change
  * still waits for a start. Every file a process runs keeps a name
  * (heldNames). done(err, roErr,
  * activation, patcherErr): "restarted", "deferred", or null for nothing to
  * activate; patcherErr is the patcher's own error line. */
-function runPatch(t, args, action, noRestart, done, run) {
-    (noRestart ? function (cb) { cb('installing'); } : function (cb) { restartBlocked(t, cb); })(function (blocked) { patchWith(t, args, action, blocked, done, run); });
+function runPatch(t, args, action, noRestart, done) {
+    (noRestart ? function (cb) { cb('installing'); } : function (cb) { restartBlocked(t, cb); })(function (blocked) { patchWith(t, args, action, blocked, done); });
 }
-function patchWith(t, args, action, blocked, done, run) {
+function patchWith(t, args, action, blocked, done) {
     var restartable = !blocked;
     remount(true, function (mErr) {
         if (mErr) { finalizeRo(t, new Error('remount rw: ' + mErr.message), function (e, r) { done(e, r, null); }, restartable); return; }
@@ -2190,7 +1963,7 @@ function patchWith(t, args, action, blocked, done, run) {
             } else if (changed) {
                 log(t.name + ' not restarted (' + blocked + '); ' + t.reasons[action]);
                 if (!needed(t)) unlinkQuiet(t.running);
-                writePending(t, action, run, extraRun);
+                writePending(t, action, extraRun);
                 fin(null, 'deferred');
             } else if (pErr && wroteAny()) {
                 /* The patcher failed after writing a file. While the service
@@ -2201,7 +1974,7 @@ function patchWith(t, args, action, blocked, done, run) {
                 var waits = runsStale();
                 log(action + ' failed after writing' + (waits ? '; ' + t.reasons[action] : ''));
                 if (!needed(t)) unlinkQuiet(t.running);
-                if (waits) writePending(t, action, run, extraRun);
+                if (waits) writePending(t, action, extraRun);
                 fin(pErr, waits ? 'deferred' : null, why);
             } else {
                 if (linked) unlinkQuiet(t.running);
@@ -2211,23 +1984,20 @@ function patchWith(t, args, action, blocked, done, run) {
     });
 }
 
-/* Puts back a file an earlier release patched: carplay's, or aapd and
- * aapd.conf: the edits' regions or the whole verified backups, or, without
- * them, the files' own shipped content, each kept only when it verifies (the
- * patcher's revert); dropBackup also drops our backups. This version never
- * writes a patch into either file. */
+/* Puts back carplay when an earlier release patched it: the edits' regions or
+ * the whole verified backup, or, without one, the file's own shipped
+ * content, kept only when it verifies (the patcher's revert); dropBackup also
+ * drops our backup. This version never writes a patch into the file. */
 function revertFile(t, noRestart, dropBackup, done) {
     log(t.name + ': revert');
-    runPatch(t, (t === AA ? ['revert', '--yes'].concat(AA_FILES) : ['revert', '--target', TARGET, '--yes']).concat(dropBackup ? ['--drop-backup'] : []),
-        'revert', noRestart, done);
+    runPatch(t, ['revert', '--target', TARGET, '--yes'].concat(dropBackup ? ['--drop-backup'] : []), 'revert', noRestart, done);
 }
 function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBackup, done); }
 
 /* ---- the patches in memory (inmem.js, PATCH.md "In memory") ----
  *
- * The one mechanism of this version, for carplay and aapd alike: a plan
- * (the patcher's `plan`, from the stock file on disk; for aapd also the
- * copy of aapd.conf it reads) and its record on /var/opt; boot recovery
+ * The one mechanism of this version: a plan (the patcher's `plan`, from the
+ * stock file on disk) and its record on /var/opt; boot recovery
  * arms each start from them, and libwocpatch.so applies the plan in the
  * service's memory. A patch an earlier release wrote to the files is put
  * back to stock first. A plan that cannot be made leaves the service stock,
@@ -2244,12 +2014,6 @@ function planArgs(panel, mode) {
     return args;
 }
 
-/* Android Auto's: aapd.conf and the owner's density and turn-card
- * setting. */
-function aaPlanArgs() {
-    return ['--conf', AAPD_CONF, '--dpi', String(aaDensity()), '--card', aaCard()];
-}
-
 /* t's main PID now (0 when none) and what its memory holds at the plan's
  * sites: 'patched', 'stock', 'mixed' or null. */
 function memOf(t, cb, planText) {
@@ -2257,14 +2021,6 @@ function memOf(t, cb, planText) {
         var m = /^MainPID=(\d+)/m.exec((out || '') + ''), pid = m ? parseInt(m[1], 10) : 0;
         cb(pid, pid > 0 ? inmem.memState(t.name, pid, planText) : null);
     });
-}
-
-/* Whether the running process (pid, its memory mem) runs t's enabled patch:
- * the plan's bytes at every site and, for aapd, the start that armed it with
- * the copy of aapd.conf the record names (a density or turn-card change
- * plans a new copy). */
-function runsPatch(t, pid, mem) {
-    return mem === 'patched' && (t !== AA || inmem.runsCurrent(t.name, pid, mem) === true);
 }
 
 /* Boot recovery's decision for this boot, run now (recovery.js _decide):
@@ -2288,7 +2044,7 @@ function planFailed(t, args, why) {
 }
 
 /* The state read of t, fresh: one that starts after this call. */
-function readFresh(t, cb) { if (t === AA) readAaState(cb, true); else readState(cb); }
+function readFresh(t, cb) { readState(cb); }
 
 /* Applies t's patch in memory, the one way this version patches:
  *   1. files another tool changed besides our edits, or that the patcher
@@ -2302,12 +2058,10 @@ function readFresh(t, cb) { if (t === AA) readAaState(cb, true); else readState(
  * Activation: where patchd may restart the service (not at install),
  * SIGKILL and start; a process that runs the plan already (an earlier
  * release's patch running its bytes) needs nothing; else the change waits
- * for the next start. done(err, roErr, activation, conflict, why). run:
- * Android Auto's {dpi, card} running until then, for a pending marker. */
-function inmemApply(t, args, noRestart, done, run, preSt) {
-    invalidateStatusCache(t);
+ * for the next start. done(err, roErr, activation, conflict, why). */
+function inmemApply(t, args, noRestart, done, preSt) {
+    invalidateStatusCache();
     (preSt ? function (cb) { cb(preSt); } : function (cb) { readFresh(t, cb); })(function (st) {
-        if (t === AA && st.state === 'absent') { done(null, null, null, st.conflict); return; }
         if (!st.known) { done(null, null, null, st.conflict || 'not patchable'); return; }
         if (st.foreign) { done(null, null, null, t.name + ' holds another change besides our earlier patch'); return; }
         var ours = st.ours || st.restorable;
@@ -2317,7 +2071,7 @@ function inmemApply(t, args, noRestart, done, run, preSt) {
          * patch that ran these very bytes healthy here keeps its proven
          * state. */
         var before = null, drec = record.current(t.target);
-        if (ours && t === CP) try { before = fs.readFileSync(TARGET); } catch (e) {}
+        if (ours) try { before = fs.readFileSync(TARGET); } catch (e) {}
         (ours || st.backup ? function (cb) {
             /* Recorded first as a plan still to make: a reset between the
              * revert and the plan leaves the service stock with a record
@@ -2326,7 +2080,7 @@ function inmemApply(t, args, noRestart, done, run, preSt) {
                 inmem.disarm(t.name);
                 try { inmem.planFailed(t.name, args, 'not planned yet: putting ' + t.name + ' back was cut short'); } catch (e) { cb(e); return; }
             }
-            log(t.name + ': putting ' + t.target + (t === AA ? ' and ' + AAPD_CONF : '') + ' back as they ship' + (ours ? ' (an earlier release patched them)' : ''));
+            log(t.name + ': putting ' + t.target + ' back as it ships' + (ours ? ' (an earlier release patched them)' : ''));
             revertFile(t, true, true, function (rErr, roErr) {
                 if (roErr) log('WARNING: ' + roErr.message + ' — the next head-unit start mounts / read-only again');
                 cb(rErr);
@@ -2361,7 +2115,7 @@ function inmemApply(t, args, noRestart, done, run, preSt) {
                     done(null, null, null, null, t.name + ' runs as it ships: ' + why + '; it is tried again at the next head-unit start');
                     return;
                 }
-                activate(t, 'apply', noRestart, done, undefined, false, run);
+                activate(t, 'apply', noRestart, done, undefined, false);
             });
         });
     }
@@ -2371,8 +2125,8 @@ function inmemApply(t, args, noRestart, done, run, preSt) {
  * says by whom (removal: record, plan and copies go). A patch an earlier
  * release wrote to the files is put back too. done(err, roErr,
  * activation). */
-function inmemRevert(t, noRestart, removal, done, run) {
-    invalidateStatusCache(t);
+function inmemRevert(t, noRestart, removal, done) {
+    invalidateStatusCache();
     /* The plan as it was, for the memory check after it goes. */
     var planText = inmem.readRecord(t.name) ? readText(inmem.paths(t.name).plan) : null;
     inmem.disarm(t.name);
@@ -2388,16 +2142,16 @@ function inmemRevert(t, noRestart, removal, done, run) {
             : function (cb) { cb(null, null, null); })(function (pErr, roErr, diskActivation) {
             if (pErr) { done(pErr, roErr, null); return; }
             if (!planText) { done(null, roErr, diskActivation || null); return; }
-            activate(t, 'revert', noRestart, function (e, r, a) { done(e, roErr || r, a || diskActivation || null); }, planText, diskActivation === 'deferred', run);
+            activate(t, 'revert', noRestart, function (e, r, a) { done(e, roErr || r, a || diskActivation || null); }, planText, diskActivation === 'deferred');
         });
     });
 }
 
 /* What t runs against what is wanted (action): nothing to do, a restart
  * where allowed (restartBlocked), else pending until the next start. */
-function activate(t, action, noRestart, done, planText, keepPending, run) {
+function activate(t, action, noRestart, done, planText, keepPending) {
     memOf(t, function (pid, mem) {
-        if (action === 'apply' ? runsPatch(t, pid, mem) : mem === 'stock' || !pid) {
+        if (action === 'apply' ? mem === 'patched' : mem === 'stock' || !pid) {
             if (!keepPending) unlinkQuiet(t.pending);
             done(null, null, null);
             return;
@@ -2405,14 +2159,14 @@ function activate(t, action, noRestart, done, planText, keepPending, run) {
         (noRestart ? function (cb) { cb('installing'); } : function (cb) { restartBlocked(t, cb); })(function (blocked) {
             if (blocked) {
                 log(t.name + ' not restarted (' + blocked + '); ' + t.reasons[action]);
-                writePending(t, action, run);
+                writePending(t, action);
                 done(null, null, 'deferred');
                 return;
             }
             restartUnit(t, function (rErr) {
                 if (rErr) { done(rErr, null, null); return; }
                 afterStart(t, action, function (pid2, mem2) {
-                    var good = action === 'apply' ? runsPatch(t, pid2, mem2) : mem2 === 'stock';
+                    var good = action === 'apply' ? mem2 === 'patched' : mem2 === 'stock';
                     log(t.name + ' restarted (MainPID ' + pid2 + '); its memory reads ' + (mem2 || 'unreadable') + ' at the edit sites');
                     done(good ? null : new Error(t.name + ' restarted but runs ' + (mem2 || 'unknown') + ' bytes at the edit sites; see ' + inmem.paths(t.name).result), null, 'restarted');
                 }, 0, planText);
@@ -2479,8 +2233,8 @@ function inmemHook(which, cb) {
                 : 'the patch was turned off; its Patch button applies it');
             return;
         }
-        var reset = highfReset(CP, st), off = st.binary === 'original' && st.backup && !st.otherBuild && !st.pending && !(rec && rec.enabled === true);
-        function settle() { if (highfInstall && (reset || !off)) highfMark(CP, reset ? 'applied' : 'left'); }
+        var reset = highfReset(), off = st.binary === 'original' && st.backup && !st.otherBuild && !st.pending && !(rec && rec.enabled === true);
+        function settle() { if (highfInstall && (reset || !off)) highfMark(reset ? 'applied' : 'left'); }
         if (st.recovered && !ours) { out(0, 'boot recovery removed the patch after ' + st.recovered + ' failed head-unit start' + (st.recovered === 1 ? '' : 's') + '; its Patch button applies it'); return; }
         if (off && !reset) { out(0, 'the patch was turned off; its Patch button applies it'); return; }
         /* A coding the patch is not made for and another program started
@@ -2509,197 +2263,26 @@ function inmemHook(which, cb) {
             if (why) { out(0, why); return; }
             settle();
             out(0, activation === 'deferred' ? 'map patch armed in memory; takes effect at the next carplay start' : 'map patch armed in memory; carplay runs it already', null, reset);
-        }, undefined, st);
-    });
-}
-
-/* The install hooks' step for Android Auto, as carplay's: cb(code,
- * {status, conflict}). A patch Remove patch turned off stays off; one boot
- * recovery turned off stays off for the files it turned off, unless this
- * version's patch revision is newer than the turned-off one. */
-function aaHook(which, cb) {
-    function out(code, status, conflict, reset) {
-        log(which + ': ' + status);
-        var r = { status: status };
-        if (conflict) r.conflict = conflict;
-        if (reset) r.reset = true;
-        cb(code, r);
-    }
-    if (which === 'deactivate') {
-        readAaState(function (st0) {
-            if (st0.state === 'absent') { inmem.disarm('aapd'); try { inmem.remove('aapd'); } catch (e) {} out(0, st0.conflict); return; }
-            /* A removal leaves Android Auto only when it knows what is ours to
-             * undo; a state not read whole keeps the tool and its recovery. */
-            if (!st0.complete) { out(1, 'Android Auto state unreadable: the tool stays to guard it', incomplete(st0, 'aapd')); return; }
-            aaRevert(true, true, function (err, roErr, activation) {
-                if (roErr) log('WARNING: ' + roErr.message + ' — the next head-unit start mounts / read-only again');
-                if (err) log(which + ': Android Auto: ' + err.message);
-                readAaState(function (st) {
-                    if (!aaUndone(st) || inmem.readRecord('aapd')) {
-                        out(1, 'Android Auto not undone (' + (!st.complete ? incomplete(st, 'aapd') : st.undo + (st.ours ? ', our edits read in it' : '')) + '): the tool stays to guard it');
-                        return;
-                    }
-                    /* Our backups beside another aapd (a firmware update):
-                     * not ours to undo, left as carplay's are. */
-                    if (st.otherBuild) { out(0, 'aapd left as it is: ' + st.conflict, st.conflict); return; }
-                    out(0, activation === 'deferred' ? 'Android Auto patch removed' : 'aapd runs as it ships');
-                }, true);
-            });
-        }, true);
-        return;
-    }
-    readAaState(function (st) {
-        if (st.state === 'absent') { out(0, st.conflict); return; }
-        var hu = headUnit.refused(), rec = inmem.readRecord('aapd');
-        if (hu) { out(0, 'aapd left as it is: ' + notSupported(hu), notSupported(hu)); return; }
-        var ours = st.ours || st.restorable;
-        function recoveredWords(fails, why) {
-            return why === 'crash' ? 'boot recovery removed the patch after the patched aapd crashed; its Patch button applies it'
-                : 'boot recovery removed the patch after ' + (fails || 1) + ' failed head-unit start' + (fails === 1 ? '' : 's') + '; its Patch button applies it';
-        }
-        /* Turned off in memory: it stays off. Remove patch's choice holds
-         * for any aapd and aapd.conf, a firmware update's included, until
-         * the Patch button; boot recovery's holds for the files it turned
-         * off at this patch revision or a newer one, and another build, or
-         * a newer revision, is planned again on trial. */
-        if (!ours && rec && rec.enabled === false && (rec.by === 'user' ||
-            (rec.by === 'recovery' && inmem.describes('aapd', rec) && (rec.rev || 1) >= aaPlanRev(rec)))) {
-            out(0, rec.by === 'recovery' ? recoveredWords(rec.fails, rec.why) : 'the patch was turned off; its Patch button applies it');
-            return;
-        }
-        /* An earlier release's Remove patch still waiting for the next start
-         * (not a removal's, and no record of this version's): it stays off. */
-        if (!rec && st.pending === 'revert' && st.pendingBy !== 'removal') {
-            out(0, 'the patch was turned off; its Patch button applies it');
-            return;
-        }
-        var reset = highfReset(AA, st), retry = !!st.recovered && !!st.recoveredRev && st.recoveredRev < aaPatchRev();
-        var off = st.binary === 'original' && st.backup && !st.otherBuild && !st.pending && !(rec && rec.enabled === true);
-        function settle() { if (highfInstall && (reset || !off)) highfMark(AA, reset ? 'applied' : 'left'); }
-        /* An earlier release's boot recovery put its patch in the files back
-         * (the record beside them says so): it stays off, and what a restore
-         * cut short left of it in the files goes too. */
-        if (st.recovered && !retry && !(rec && rec.enabled === true)) {
-            if (!ours) { out(0, recoveredWords(st.recovered, st.recoveredWhy)); return; }
-            revertFile(AA, true, false, function (rErr) {
-                out(rErr ? 1 : 0, rErr ? 'putting aapd back failed: ' + rErr.message : recoveredWords(st.recovered, st.recoveredWhy));
-            });
-            return;
-        }
-        if (off && !reset && !retry) { out(0, 'the patch was turned off; its Patch button applies it'); return; }
-        /* A conflict keeps the install from planning (the coding, another
-         * program started as aapd, a build or aapd.conf it cannot plan, a
-         * firmware update beside our backups); an earlier patch of ours
-         * still goes back to stock. Any other build is planned, on trial
-         * until it ran healthy on this car. */
-        var conflict = st.conflict && !aaRetryable(st.conflict) ? st.conflict : null;
-        var acc = codingConflict(st.coding, AA);
-        if (acc) dropPlan(AA, acc);
-        if (conflict) {
-            if (!ours || st.foreign || !st.restorable) { out(0, 'aapd left as it is: ' + conflict, conflict); return; }
-            revertFile(AA, true, true, function (rErr) {
-                inmem.disarm('aapd');
-                out(rErr ? 1 : 0, rErr ? 'putting aapd back failed: ' + rErr.message : 'aapd put back as it ships; not patched: ' + conflict, conflict);
-            });
-            return;
-        }
-        aaApply(true, function (err, roErr, activation, conflict2, why) {
-            if (roErr) log('WARNING: ' + roErr.message + ' — the next head-unit start mounts / read-only again');
-            if (conflict2) { out(0, 'aapd left as it is: ' + conflict2, conflict2); return; }
-            if (err) { out(1, 'applying the Android Auto patch failed: ' + err.message); return; }
-            if (why) { out(0, why); return; }
-            settle();
-            out(0, activation === 'deferred' ? 'Android Auto patch armed in memory; takes effect at the next aapd start' : 'Android Auto patch armed in memory; aapd runs it already', null, reset);
         }, st);
-    }, true);
-}
-
-var AA_FILES = ['--target', AAPD, '--conf', AAPD_CONF];
-
-/* Writes or removes the crop override; true when it changed. */
-function setCrop(text) {
-    if (readText(AA_CROP_ENV) === text) return false;
-    if (text === null) { unlinkQuiet(AA_CROP_ENV); return true; }
-    saveFile(AA_CROP_ENV, text);
-    return true;
-}
-
-/* What aapd runs, from a read that starts once the change's command has
- * arrived and before the change writes anything: a pending marker's run
- * (undefined when the marker has none), else the patch it runs, null
- * without one. A status read later in the change cannot alter it. */
-function aaRunning(cb, preSt) {
-    (preSt ? function (f) { f(preSt); } : function (f) { readAaState(f, true); })(function (st) {
-        cb(st.pending ? st.run : st.state === 'patched' ? { dpi: st.dpi, card: st.diskCard } : null, st);
     });
 }
 
-/* The crop override the running render read at its start: its
- * WOC_SRC_CROP line, '' for none, or null when there is no render to read
- * (EnvironmentFile puts the line in its environment). */
-var PROC_DIR = process.env.WOC_PROC || '/proc';
-function renderCrop(cb) {
-    cp.execFile('systemctl', ['show', 'waze-on-cluster.service', '-p', 'MainPID'], { timeout: tmo(15000) }, function (err, out) {
-        var m = /^MainPID=(\d+)/m.exec((out || '') + ''), pid = m ? parseInt(m[1], 10) : 0;
-        var env = pid > 0 ? readText(path.join(PROC_DIR, String(pid), 'environ')) : null;
-        if (env === null) { cb(null); return; }
-        var line = env.split('\0').filter(function (l) { return /^WOC_SRC_CROP=/.test(l); })[0];
-        cb(line ? line + '\n' : '');
-    });
-}
-
-/* Applies the chosen density and card in memory. The render reads its crop
- * when it starts, so a crop override other than the one the running render
- * read is left, with the copy of aapd.conf it goes with, for the next
- * head-unit start (with no render to read, any change of the file is);
- * otherwise the change takes effect as any other. done(err, roErr,
- * activation, conflict, why, run): run, what aapd runs, for a marker the
- * caller writes. */
-function aaApply(noRestart, done, preSt) {
-    var dpi = aaDensity(), card = aaCard(), crop = cropEnv(card, dpi), cropChange = readText(AA_CROP_ENV) !== crop;
-    log('Android Auto: apply at ' + dpi + ' dpi, card ' + card);
-    aaRunning(function (run, st) {
-        inmemApply(AA, aaPlanArgs(), noRestart || cropChange, function (pErr, roErr, activation, conflict, why) {
-            if (pErr || conflict || why) { done(pErr, roErr, activation, conflict, why, run); return; }
-            var changed;
-            try { changed = setCrop(crop); } catch (e) {
-                done(new Error('writing ' + AA_CROP_ENV + ': ' + e.message), roErr, activation, conflict, why, run);
-                return;
-            }
-            renderCrop(function (running) {
-                var waits = running === null ? changed : running !== (crop || '');
-                if (waits && activation !== 'deferred') { writePending(AA, 'apply', run); activation = 'deferred'; }
-                done(null, roErr, activation, conflict, why, run);
-            });
-        }, run, st);
-    }, preSt);
-}
-
-/* A conflict a new plan may clear: a plan the library or the overlay
- * refused. */
-function aaRetryable(conflict) { return /^(not applied in memory|in-memory plan unusable)/.test(conflict || ''); }
-
-/* Android Auto's Patch button (and a density or card change it
- * applies): refused for any conflict but those (aaRetryable), as the app
- * offers it. */
-function aaEnable(done) {
-    readAaState(function (st) {
-        if (st.conflict && !aaRetryable(st.conflict)) { done(new Error(st.conflict)); return; }
-        aaApply(false, function (e, r, a, conflict, why) { done(e || (conflict || why ? new Error(conflict || why) : null), r, a); }, st);
-    }, true);
-}
-
-/* Android Auto's Remove patch (removal: the tool's removal, whose record,
- * plan and copy go): the patch in memory off, a patch an earlier release
- * wrote put back, the crop override gone. */
-function aaRevert(noRestart, removal, done) {
-    log('Android Auto: revert');
-    aaRunning(function (run) {
-        inmemRevert(AA, noRestart, removal, function (pErr, roErr, activation) {
-            if (!pErr) unlinkQuiet(AA_CROP_ENV);
-            done(pErr, roErr, activation, null, run);
-        }, run);
-    });
+/* Android Auto is not part of this fork (FORK.md). A version before 0.20.0
+ * armed a patch of its own for aapd on every install: at an install over it
+ * and at a removal that patch goes off (nothing arms aapd's next start, so it
+ * runs as it ships) and its files go. The running aapd keeps what it applied
+ * until it ends, which asks for no restart. An aapd patched on disk (by a
+ * version before 0.15, which left its original beside it) is not touched:
+ * the log says so. */
+function forgetAa(which) {
+    var p = inmem.paths('aapd'), aapd = inmem.TARGETS.aapd.target, shm = path.dirname(SOCK);
+    var files = ['aa-density', 'aa-card', 'aa-crop.env', 'aa-boot-recovery.json', 'shutdown-aapd'].map(function (f) { return path.join(STATE_DIR, f); })
+        .concat(path.join(shm, 'aa-pending'), path.join(shm, 'aapd-killed'));
+    var had = files.concat(p.record, p.plan, p.env).some(function (f) { return fs.existsSync(f); });
+    try { inmem.disarm('aapd'); inmem.remove('aapd'); } catch (e) { log(which + ': Android Auto: ' + e.message); }
+    files.forEach(unlinkQuiet);
+    if (had) log(which + ': Android Auto\'s patch is off: aapd runs as it ships from its next start');
+    if (fs.existsSync(aapd + '.woc-orig')) log(which + ': ' + aapd + '.woc-orig is there: an old version patched aapd on disk; it is left as it is');
 }
 
 /* A file in STATE_DIR, written whole by rename. */
@@ -2954,7 +2537,7 @@ function rebootCmd(sock) {
     var deny = rebooting ? 'a restart is already in progress'
         : busy ? 'another operation is running'
         : quitting ? 'patchd is stopping'
-        : !readPending(CP) && !readPending(AA) ? 'no restart is pending'
+        : !readPending(CP) ? 'no restart is pending'
         : null;
     if (!deny) {
         recent = recentReboots(now);
@@ -2990,19 +2573,19 @@ function rebootCmd(sock) {
     });
 }
 
-/* Runs one user operation for target ('carplay' | 'aa') under the shared
- * remount lock; busy is set before anything asynchronous, so no second
- * operation or reboot starts meanwhile. Without the lock within
- * OP_LOCK_WAIT_MS it gives up and writes nothing. */
-function operate(target, label, fn) {
-    busy = target;
-    if (target === 'aa') status(null, { reason: label }); else status({ reason: label });
+/* Runs one user operation on carplay under the shared remount lock; busy is
+ * set before anything asynchronous, so no second operation or reboot starts
+ * meanwhile. Without the lock within OP_LOCK_WAIT_MS it gives up and writes
+ * nothing. */
+function operate(label, fn) {
+    busy = 'carplay';
+    status({ reason: label });
     lock.acquire(OP_LOCK_WAIT_MS, function (got) {
         if (!got) {
             busy = null;
             var why = 'another change to / is running; try again';
             log(label + ': ' + why);
-            if (target === 'aa') { aaError = why; status(null, { state: 'error', reason: why }); } else status({ state: 'error', reason: why });
+            status({ state: 'error', reason: why });
             quitWhenIdle();
             return;
         }
@@ -3011,18 +2594,14 @@ function operate(target, label, fn) {
             busy = null;
             invalidateStatusCache();
             if (roErr) log('WARNING: ' + roErr.message + ' — run: mount -o remount,ro /');
-            var t = target === 'aa' ? AA : CP;
             if (pErr || roErr) {
                 var reason = [pErr && pErr.message, roErr && roErr.message].filter(Boolean).join('; ');
                 log(label + ' failed: ' + reason);
-                if (target === 'aa') { aaError = reason; status(null, { state: 'error', reason: reason }, { fresh: true }); }
-                else status({ state: 'error', reason: reason }, null, { fresh: true });
+                status({ state: 'error', reason: reason }, { fresh: true });
             } else {
-                if (target === 'aa') aaError = null;
-                var pend = activation === 'deferred' ? readPending(t) : null;
-                log(label + ' done' + (activation === 'restarted' ? '' : activation === 'deferred' ? ' (' + (pend ? pend.reason : t.reasons.apply) + ')' : ' (no change)'));
-                if (target === 'aa') status(null, activation ? { aapd: activation } : null, { fresh: true });
-                else status(activation ? { carplay: activation } : {}, null, { fresh: true });
+                var pend = activation === 'deferred' ? readPending(CP) : null;
+                log(label + ' done' + (activation === 'restarted' ? '' : activation === 'deferred' ? ' (' + (pend ? pend.reason : CP.reasons.apply) + ')' : ' (no change)'));
+                status(activation ? { carplay: activation } : {}, { fresh: true });
             }
             quitWhenIdle();
         });
@@ -3046,10 +2625,8 @@ function logsReply(sock) {
     captureCommand('status', function (capture) {
         dlt.window = capture;
         readState(function (st) {
-            readAaState(function (aa) {
-                reply(sock, Object.assign(logsRings(), { dlt: dlt, patch: st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safe,
-                                                         mapurl: st.mapurl, aa: aaMsg(aa) }));
-            }, false);
+            reply(sock, Object.assign(logsRings(), { dlt: dlt, patch: st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safe,
+                                                     mapurl: st.mapurl }));
         }, false);
     });
 }
@@ -3178,7 +2755,7 @@ function handle(line, sock) {
     }
     if (msg.cmd === 'status') {
         if (sock._initTimer) { clearTimeout(sock._initTimer); sock._initTimer = null; }
-        status(null, null, { fresh: true });
+        status(null, { fresh: true });
         return;
     }
     if (msg.cmd === 'logs') { logsReply(sock); return; }
@@ -3248,55 +2825,18 @@ function handle(line, sock) {
         return;
     }
 
-    var hu = (msg.cmd === 'apply' || msg.cmd === 'aa-apply') && headUnit.refused();
+    var hu = msg.cmd === 'apply' && headUnit.refused();
     if (hu) { log(msg.cmd + ' refused: ' + hu); refuse(hu); return; }
-    if (/^(aa-)?(apply|revert)$/.test(msg.cmd) && headUnit.variant() === 'HIGHF') highfMark(/^aa-/.test(msg.cmd) ? AA : CP, 'user');
+    if (/^(apply|revert)$/.test(msg.cmd) && headUnit.variant() === 'HIGHF') highfMark('user');
 
     if (msg.cmd === 'apply' || msg.cmd === 'revert') {
         var panel = msg.panel;
         var mode = (msg.mode === 'avb' || msg.mode === 'udp') ? msg.mode : 'fifo';   /* capture mode; default fifo */
-        operate('carplay', msg.cmd === 'apply' ? 'applying' : 'reverting',
+        operate(msg.cmd === 'apply' ? 'applying' : 'reverting',
             msg.cmd === 'apply' ? function (cb) {
                 if (panel !== 'high' && panel !== 'mid') { cb(new Error('panel must be high or mid')); return; }
                 inmemApply(CP, planArgs(panel, mode), false, function (e, r, a, conflict, why) { cb(e || (conflict || why ? new Error(conflict || why) : null), r, a); });
             } : function (cb) { inmemRevert(CP, false, false, cb); });
-    } else if (msg.cmd === 'aa-apply') {
-        operate('aa', 'applying', aaEnable);
-    } else if (msg.cmd === 'aa-revert') {
-        operate('aa', 'reverting', function (cb) { aaRevert(false, false, cb); });
-    } else if (msg.cmd === 'aa-density' || msg.cmd === 'aa-card') {
-        var density = msg.cmd === 'aa-density', v = density ? Number(msg.value) : String(msg.value), now = monoMs();
-        if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(v) < 0) {
-            refuse(density ? 'density must be ' + aapdConf.DENSITY_MIN + '-' + aapdConf.DENSITY_MAX + ' in steps of ' + aapdConf.DENSITY_STEP
-                : 'card must be ' + aapdConf.CARDS.join(' or '));
-            return;
-        }
-        if (now - lastDensityAt < DENSITY_SPACING_MS) { refuse('changed moments ago; try again in a few seconds'); return; }
-        /* Busy from here on. A conflict Patch is refused for refuses the
-         * choice too, before it is saved; otherwise a patch of ours on disk
-         * gets the new geometry, and without one the choice waits for the
-         * next apply. */
-        busy = 'aa';
-        readAaState(function (aa) {
-            function idle() { busy = null; status(); quitWhenIdle(); }
-            if (aa.conflict && !aaRetryable(aa.conflict)) { refuse(aa.conflict); idle(); return; }
-            lastDensityAt = now;
-            try { saveFile(density ? AA_DPI_FILE : AA_CARD_FILE, v + '\n'); } catch (e) {
-                aaError = 'saving the choice failed: ' + e.message;
-                busy = null;
-                status(null, { state: 'error', reason: aaError });
-                quitWhenIdle();
-                return;
-            }
-            log('Android Auto: ' + (density ? 'density ' + v + ' dpi' : 'turn card ' + v) + ' chosen');
-            invalidateStatusCache(AA);
-            var arec = inmem.readRecord('aapd');
-            if ((arec && arec.enabled === true) || aa.state === 'patched' || aa.binary === 'patched' || aa.pending === 'apply') {
-                operate('aa', 'applying', aaEnable);
-                return;
-            }
-            idle();
-        }, true);
     }
 }
 
@@ -3362,7 +2902,7 @@ function accept(sock) {
     sock._initTimer = setTimeout(function () {
         sock._initTimer = null;
         if (sock.destroyed || clients.indexOf(sock) < 0) return;
-        status(null, null, { sock: sock });
+        status(null, { sock: sock });
         if (lastCaptureState && sock._captureKey !== lastCaptureKey) {
             sock._captureKey = lastCaptureKey;
             reply(sock, { ev: 'capture', capture: lastCaptureState });
@@ -3401,36 +2941,24 @@ function ensureDir(dir) {
  * install applied it this way ("applied") or found nothing to put back
  * ("left"), or once its Patch or Remove patch button was used ("user"). */
 var highfInstall = false;
-function highfKey(t) { return t === AA ? 'aa' : 'carplay'; }
 function highfMarked() {
     try { return JSON.parse(fs.readFileSync(HIGHF_MARKER, 'utf8')) || {}; } catch (e) { return {}; }
 }
-function highfMark(t, how) {
+function highfMark(how) {
     var m = highfMarked();
-    if (m[highfKey(t)]) return;
-    m[highfKey(t)] = how;
+    if (m.carplay) return;
+    m.carplay = how;
     try { saveFile(HIGHF_MARKER, JSON.stringify(m) + '\n'); } catch (e) { log(HIGHF_MARKER + ': ' + e.message); }
 }
-function highfReset(t, st) {
-    if (!highfInstall || highfMarked()[highfKey(t)]) return false;
-    var files = (t === AA ? [AAPD, AAPD_CONF] : [TARGET]).filter(function (f) { return fs.existsSync(f + '.woc-orig'); });
-    return files.indexOf(t.target) >= 0 && files.every(function (f) {
-        var meta = null;
-        try { meta = JSON.parse(fs.readFileSync(f + '.woc-orig.json', 'utf8')); } catch (e) {}
-        return !!meta && !!meta.sha256_original && sha(f + '.woc-orig') === meta.sha256_original && sha(f) === meta.sha256_original;
-    });
+function highfReset() {
+    if (!highfInstall || highfMarked().carplay) return false;
+    var orig = TARGET + '.woc-orig', meta = null;
+    try { meta = JSON.parse(fs.readFileSync(orig + '.json', 'utf8')); } catch (e) {}
+    return !!meta && !!meta.sha256_original && sha(orig) === meta.sha256_original && sha(TARGET) === meta.sha256_original;
 }
 
 function sha(f) {
     try { return require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch (e) { return null; }
-}
-
-/* After a removal, nothing of Android Auto's may be left to undo: its
- * status read whole, each file is at its original, has no backup of ours,
- * or is another build, and no edit of ours reads in either. */
-function aaUndone(st) {
-    var m = /^aapd (\w+), aapd\.conf (\w+)$/.exec(st.undo || '');
-    return st.complete && !st.restorable && !st.ours && !!m && [m[1], m[2]].every(function (u) { return /^(none|original|other)$/.test(u); });
 }
 
 /* After a removal, nothing of CarPlay's may be left: its status read whole
@@ -3441,14 +2969,8 @@ function cpUndone(st) { return st.complete ? !st.ours && !st.restorable : st.unr
 function incomplete(st, name) { return st.unreadable ? st.conflict : name + ' status cut short'; }
 
 /* Runs activate or deactivate once and exits; the last stdout line is its
- * JSON result. Never stops or restarts carplay or aapd. CarPlay first: when
- * its step fails, Android Auto's does not run, so the install's rollback or
- * the refused removal finds Android Auto as it was. Android Auto's outcome
- * never fails an install: a refused or unsupported aapd is a conflict, and
- * one that could not be written is retried by the next install or Android
- * Auto's Patch button.
- * A removal that could not undo Android Auto's patch is refused, so the
- * boot recovery that guards it stays. */
+ * JSON result. Never stops or restarts carplay. What a version before 0.20.0
+ * left of Android Auto goes too (forgetAa). */
 function oneShot(which) {
     var result = {};
     hookDeadline = monoMs() + HOOK_DEADLINE_MS;
@@ -3459,15 +2981,15 @@ function oneShot(which) {
          * dropping it failed) goes to the deploy tool, which removes it once
          * nothing runs it. A target's own file is not a link to hand over. */
         (which === 'deactivate' && monoMs() < hookDeadline - RO_RESERVE_MS ? dropUnusedRunning : function (cb) { cb(); })(function () {
-            [CP, AA].forEach(function (t) {
+            [CP].forEach(function (t) {
                 var p = readPending(t);
-                if (p && !result.reboot) result.reboot = p.reason;
+                if (p) result.reboot = p.reason;
                 if (which === 'deactivate') heldNames(t).forEach(function (n) {
                     if (fs.existsSync(n) && !sameInode(n, t.target)) (result.removeWhenUnused = result.removeWhenUnused || []).push(n);
                 });
                 /* A revert pending when the tool goes is the removal's: an
                  * install before the next start patches again. */
-                if (which === 'deactivate' && p && p.action === 'revert' && p.by !== 'removal') writePending(t, 'revert', p.run, p.extra);
+                if (which === 'deactivate' && p && p.action === 'revert' && p.by !== 'removal') writePending(t, 'revert', p.extra);
             });
             /* The version that follows a deactivate (a rollback, a
              * downgrade) may keep no line of its own on the Store's row. */
@@ -3501,17 +3023,8 @@ function oneShot(which) {
             if (r.conflict) result.conflict = r.conflict;
             if (r.reset) result.reset = true;
             if (code) { finish(code); return; }
-            if (hookDeadline - monoMs() < AA_HOOK_MIN_MS) {
-                result.aa = { status: which === 'deactivate' ? 'Android Auto not undone: out of time; the tool stays to guard it'
-                    : 'Android Auto left as it is: out of time; the next install or Android Auto\'s Patch button applies it' };
-                log(which + ': ' + result.aa.status);
-                finish(which === 'deactivate' ? 1 : 0);
-                return;
-            }
-            aaHook(which, function (aaCode, aaR) {
-                result.aa = aaR;
-                finish(which === 'deactivate' ? aaCode : 0);
-            });
+            forgetAa(which);
+            finish(0);
         });
     });
 }
@@ -3564,14 +3077,14 @@ function main() {
         setInterval(function () { followSync(); layoutsFollow(); }, FOLLOW_MS);
         startLayouts();
         wifi = wifiBand.start(log, function () { if (clients.length) status(); }, dir);
-        setTimeout(function () { readState(function () { readAaState(function () {}, false, true); }, false, true); }, REPORT_AFTER_MS);
+        setTimeout(function () { readState(function () {}, false, true); }, REPORT_AFTER_MS);
         var problemSeen = problemFiles();
         setInterval(function () {
             var k = problemFiles();
             /* a read in flight may have started before the change: the next check */
-            if (k === problemSeen || statusWaiters || aaInFlight) return;
+            if (k === problemSeen || statusWaiters) return;
             problemSeen = k;
-            readState(function () { readAaState(function () {}, true, true); }, true, true);
+            readState(function () {}, true, true);
         }, PROBLEM_POLL_MS);
         /* The capture's state each second while a client is connected or a
          * capture may be open (for dltRetryNow); broadcast only when the state

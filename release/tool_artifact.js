@@ -53,18 +53,34 @@ function byName(a, b) {
 
 /* Each shipped script's require('./x') or require('../x') that names no file
  * the artifact ships (x, x.js, x.json or x/index.js, as node resolves it),
- * as "<script> requires <x>". */
-function unshippedRequires(entries) {
+ * as "<script> requires <x>". leftOut (component.json) names the modules a
+ * component keeps in its tree and does not ship, each required only inside a
+ * function that never runs where it is installed; one it ships, or that no
+ * script requires, is refused, so the list says no more than the truth. */
+function unshippedRequires(entries, leftOut) {
     const shipped = new Set(entries.map((e) => e.name));
-    const out = [];
+    const out = [], left = new Set((leftOut || []).map((f) => `files/${f}`)), used = new Set();
+    left.forEach((f) => {
+        if (shipped.has(f)) {
+            throw new Error(`leftOut names ${f.slice('files/'.length)}, which it ships`);
+        }
+    });
     entries.filter((e) => e.name.endsWith('.js')).forEach((e) => {
         const re = /\brequire\(\s*(['"])(\.\.?\/[^'"]+)\1\s*\)/g;
         const text = e.data.toString('utf8');
         for (let m = re.exec(text); m; m = re.exec(text)) {
             const p = path.posix.join(path.posix.dirname(e.name), m[2]);
-            if (![p, `${p}.js`, `${p}.json`, `${p}/index.js`].some((x) => shipped.has(x))) {
+            const names = [p, `${p}.js`, `${p}.json`, `${p}/index.js`];
+            const gone = names.filter((x) => left.has(x));
+            gone.forEach((x) => used.add(x));
+            if (!gone.length && !names.some((x) => shipped.has(x))) {
                 out.push(`${e.name.slice('files/'.length)} requires ${m[2]}`);
             }
+        }
+    });
+    left.forEach((f) => {
+        if (!used.has(f)) {
+            throw new Error(`leftOut names ${f.slice('files/'.length)}, which no shipped script requires`);
         }
     });
     return out;
@@ -104,7 +120,7 @@ function buildArtifact(compDir, outDir) {
         entries.push({ name: `files/${f.path}`, data, mode: parseInt(f.mode, 8) });
         return { path: f.path, mode: f.mode, sha256: sha256(data) };
     });
-    const missing = unshippedRequires(entries);
+    const missing = unshippedRequires(entries, c.leftOut);
     if (missing.length) {
         throw new Error(`${id}: ${missing.join(', ')}, not in ${rel}/component.json files`);
     }

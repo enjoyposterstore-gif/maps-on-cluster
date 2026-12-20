@@ -12,23 +12,18 @@
 # rotations; on /var/opt: the journal-*.log written around failures and at
 # shutdowns), its samples of each second (samples.log and its rotations,
 # in RAM), CarPlay's boot recovery state with its log of how each start
-# was counted, and the shutdown marks of carplay and aapd,
+# was counted, and carplay's shutdown mark,
 # the renderer's and the capture's status files, this boot's journal of the
 # tools and of carplay (what the journal still holds), the list of boots,
 # the carplay patch probe (where its edit sites are in this carplay), the
 # tools' folders, their local settings, the time and the uptime,
-# this boot's journal of aapd and the Android Auto boot step, the aapd
-# patch's site report (aapd_patch.js probe: each edit's offset and bytes,
-# the backup's and the running copy's SHA-256, the patch record),
 # wifi.txt: CarPlay's Wi-Fi band as patchd last read it, each P2P
 # interface's /proc/net/dev counters and the kernel's last 802.1X and DHCP
 # lines for them, wifi-power.txt: connman's lines about powering Wi-Fi and
 # P2P and starting its P2P group, the Wi-Fi driver's failures (a hung or
 # crashed chip, firmware that did not load, commands that timed out) and
-# the Internet uplink's lines about taking the car's Wi-Fi, the aapd
-# patch's status (aapd_patch.js status: its build, edits and backups, and
-# the cluster coding), and what logs_extra.js reads:
-# the patch records, the aapd boot recovery's state, the restart records the
+# the Internet uplink's lines about taking the car's Wi-Fi, and what
+# logs_extra.js reads: the patch records, the restart records the
 # boot step kept, the deploy tool's versions and state, and the cluster the
 # car is coded with, BMW's restart records, recmgr's crash table and the
 # list of kept core dumps (root's to read: the logs service gets them from
@@ -37,9 +32,8 @@
 # it is now: its IPsec associations and counters, the sockets to it,
 # vsomeipd's lines about its services and a ping of it (patchd collects it
 # as root; run by root, it collects it itself),
-# layouts-catalogue.txt, layouts-carplay.session, layouts-carplay.active,
-# layouts-aa.session, layouts-aa.active: the cluster map layouts patchd
-# compiled and what carplay's and aapd's sessions took,
+# layouts-catalogue.txt, layouts-carplay.session, layouts-carplay.active:
+# the cluster map layouts patchd compiled and what carplay's sessions took,
 # patchd-logs.json: patchd's carplay, marker, AVB and audio lines, its
 # DLT reader's health and its map layouts (with the refused ones and the
 # last runtime registration's outcome), and incidents.txt: the tools' INCIDENT lines with the
@@ -99,7 +93,6 @@ for f in "$ROOT"/run/waze-on-cluster-journal/samples.log*; do
 done
 copy "$ROOT/var/opt/waze-on-cluster/boot-recovery.json" boot-recovery.json
 copy "$ROOT/var/opt/waze-on-cluster/shutdown" boot-recovery-shutdown
-copy "$ROOT/var/opt/waze-on-cluster/shutdown-aapd" boot-recovery-shutdown-aapd
 
 for f in /run/cluster-render/*; do
     copy "$f" "run-cluster-render-${f##*/}"
@@ -107,16 +100,16 @@ done
 for f in status.json probe.txt; do
     copy "/run/waze-on-cluster/$f" "run-waze-on-cluster-$f"
 done
-# the map layouts: patchd's catalogue, and carplay's and aapd's sessions and last switches
+# the map layouts: patchd's catalogue, and carplay's session and last switch
 copy "$ROOT/var/opt/waze-on-cluster/layouts" layouts-catalogue.txt
-for f in carplay.session carplay.active aa.session aa.active; do
+for f in carplay.session carplay.active; do
     copy "$ROOT/run/waze-on-cluster/layouts/$f" "layouts-$f"
 done
 
 if command -v journalctl >/dev/null 2>&1; then
     for unit in cluster-render waze-on-cluster waze-on-cluster-patchd waze-on-cluster-boot waze-on-cluster-recovery \
             waze-on-cluster-capture waze-on-cluster-journal waze-on-cluster-journal.timer waze-on-cluster-logs \
-            waze-on-cluster-logs-fw waze-on-cluster-aa-boot carplay aapd; do
+            waze-on-cluster-logs-fw carplay; do
         journalctl -b -o short-precise --no-pager -u "$unit" 2>/dev/null |
             grep -v -E '\] (Intercepting function|Blocked function|Notice in function: findThreadByName)' > "$DIR/journal-$unit.txt"
     done
@@ -134,17 +127,6 @@ HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
 NODE=$(command -v node || echo /usr/bin/node)
 if [ -f "$HERE/carplay_patch.js" ]; then
     "$NODE" "$HERE/carplay_patch.js" probe > "$DIR/carplay-probe.txt" 2>&1
-fi
-AAPD=${WOC_AAPD:-/usr/bin/aapd}
-if [ -f "$HERE/aapd_patch.js" ]; then
-    if [ "$(id -u 2>/dev/null)" = 0 ]; then
-        "$NODE" "$HERE/aapd_patch.js" status --target "$AAPD" --kombi "$ROOT/run/variant/kombi" > "$DIR/aapd-status.txt" 2>&1
-    else
-        # /run/variant/kombi is root's and the provider's: the cluster as
-        # the root snapshot read it (coding.txt)
-        "$NODE" "$HERE/aapd_patch.js" status --target "$AAPD" --coding-from "$SNAPSHOT/coding.txt" > "$DIR/aapd-status.txt" 2>&1
-    fi
-    "$NODE" "$HERE/aapd_patch.js" probe --target "$AAPD" > "$DIR/aapd-probe.txt" 2>&1
 fi
 if [ -f "$HERE/logs_extra.js" ]; then
     "$NODE" "$HERE/logs_extra.js" report "$DIR" > /dev/null 2>&1

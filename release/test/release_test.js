@@ -122,6 +122,21 @@ test('a tool artifact ships every local module its scripts require', () => {
         ['files/hook.js', 'files/lib/a.js', 'files/lib/b.json']);
 });
 
+test('a module a component names as left out may be required and is not shipped; naming one it ships, or none, is refused', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-rel-test-'));
+    const dir = fixtureTool(root, Object.assign({}, FIXTURE, { leftOut: ['gone.js'] }));
+    fs.writeFileSync(path.join(dir, 'hook.js'), "function other() { return require('./gone.js'); }\n");
+    const files = untgz(buildArtifact(dir, path.join(root, 'out')));
+    assert.deepStrictEqual(Object.keys(files).filter((n) => /^files\//.test(n)), ['files/hook.js']);
+    assert.strictEqual(JSON.parse(files['component.json'].toString('utf8')).leftOut, undefined, 'the packer\'s own');
+    fs.writeFileSync(path.join(dir, 'hook.js'), "require('./gone.js'); require('./other.js');\n");
+    assert.throws(() => buildArtifact(dir, path.join(root, 'out')), /hook\.js requires \.\/other\.js, not in /);
+    fs.writeFileSync(path.join(dir, 'hook.js'), "require('fs');\n");
+    assert.throws(() => buildArtifact(dir, path.join(root, 'out')), /leftOut names gone\.js, which no shipped script requires/);
+    fs.writeFileSync(path.join(dir, 'component.json'), JSON.stringify(Object.assign({}, FIXTURE, { leftOut: ['hook.js'] })));
+    assert.throws(() => buildArtifact(dir, path.join(root, 'out')), /leftOut names hook\.js, which it ships/);
+});
+
 test('a tool artifact keeps runsInSafeMode on the units that set it, and nothing on the others', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-rel-test-'));
     const dir = fixtureTool(root, Object.assign({}, FIXTURE, { units: [
@@ -131,10 +146,10 @@ test('a tool artifact keeps runsInSafeMode on the units that set it, and nothing
     assert.deepStrictEqual(m.units, [{ name: 'fixture-tool.service' }, { name: 'fixture-tool-boot.service', runsInSafeMode: true }]);
 });
 
-test('waze-on-cluster\'s units that put CarPlay and aapd back run in safe mode; the rest do not', () => {
+test('waze-on-cluster\'s units that put CarPlay back run in safe mode; the rest do not', () => {
     const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'native', 'waze-on-cluster', 'component.json'), 'utf8'));
     assert.deepStrictEqual(c.units.filter((u) => u.runsInSafeMode === true).map((u) => u.name),
-        ['waze-on-cluster-boot.service', 'waze-on-cluster-aa-boot.service', 'waze-on-cluster-recovery.service']);
+        ['waze-on-cluster-boot.service', 'waze-on-cluster-recovery.service']);
     assert.ok(c.units.every((u) => u.runsInSafeMode === undefined || u.runsInSafeMode === true));
 });
 
@@ -220,16 +235,14 @@ test('the Waze chain: app -> waze-on-cluster -> cluster-render and a hook-runnin
     // neither is started or restarted by the deploy tool
     assert.ok(c.recmgr.includes('carplay') && c.recmgr.includes('waze-on-cluster-boot'));
     assert.ok(!c.restart.some((u) => /^(carplay|waze-on-cluster-boot)\.service$/.test(u)));
-    // the shutdown record's drop-in, carplay's and aapd's, removed with the
-    // tool; patchd restarts carplay only once systemd loaded carplay's where
-    // the deploy tool writes it; aapd's reads the env file of a start armed
-    // in memory
+    // the shutdown record's drop-in and carplay's, removed with the tool;
+    // patchd restarts carplay only once systemd loaded carplay's where the
+    // deploy tool writes it; none of aapd's (FORK.md)
     assert.deepStrictEqual(c.dropins.map((d) => [d.unit, d.name]),
-        [['var-opt-ro.service', '50-waze-on-cluster.conf'], ['carplay.service', '50-waze-on-cluster.conf'], ['aapd.service', '50-waze-on-cluster.conf']]);
+        [['var-opt-ro.service', '50-waze-on-cluster.conf'], ['carplay.service', '50-waze-on-cluster.conf']]);
     const woc = path.join(__dirname, '..', '..', 'native', 'waze-on-cluster');
     c.dropins.forEach((d) => assert.ok(fs.existsSync(path.join(woc, d.from)), d.from));
     assert.ok(/^SuccessExitStatus=SIGKILL$/m.test(fs.readFileSync(path.join(woc, c.dropins[1].from), 'utf8')));
-    assert.ok(/^EnvironmentFile=-\/run\/woc-preload\/aapd\.env$/m.test(fs.readFileSync(path.join(woc, c.dropins[2].from), 'utf8')));
     assert.ok(fs.readFileSync(path.join(woc, 'patch', 'patchd.js'), 'utf8')
         .includes(`'/etc/systemd/system/${c.dropins[1].unit}.d/${c.dropins[1].name}'`));
     assert.deepStrictEqual(renderer.mguHmi, ['ID7', 'ID8'], 'the renderer serves iDrive 8 too');

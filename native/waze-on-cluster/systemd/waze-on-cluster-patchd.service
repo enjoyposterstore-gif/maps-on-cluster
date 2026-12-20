@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Robert Nisipeanu
 [Unit]
-Description=waze-on-cluster patchd: applies/reverts the reversible carplay and Android Auto patches on the iDrive app's request, reads DLT while CarPlay or Android Auto runs, and the bounded Waze diagnostic capture
+Description=waze-on-cluster patchd: applies/reverts the reversible carplay patch on the iDrive app's request, reads DLT while CarPlay runs, and the bounded Waze diagnostic capture
 RequiresMountsFor=/var/opt
 # dlt.service: the capture's restore at a stop reaches the DLT daemon,
 # which stops after this.
@@ -9,9 +9,8 @@ After=local-fs.target dlt.service
 
 [Service]
 # Root, like mgu-updater: the app (unprivileged, in tm_oap_app) asks over the
-# socket; this daemon runs the vetted, reversible carplay_patch.js or
-# aapd_patch.js with / briefly remounted read-write, then activates the
-# change per PATCH.md "Activation" (SIGKILL+start only where recmgr allows
+# socket; this daemon runs the vetted, reversible carplay_patch.js, then
+# activates the change per PATCH.md "Activation" (SIGKILL+start only where recmgr allows
 # it, otherwise at the next head-unit start). It applies no patch on its own.
 # --dlt-capture: it also runs the DLT capture service (dlt_capture.js); a
 # failure of that service restarts the service, not the daemon. While a
@@ -25,9 +24,9 @@ ExecStopPost=-/bin/sh -c '[ -e /etc/systemd/system/waze-on-cluster-capture.servi
 Restart=always
 RestartSec=5
 StandardOutput=journal
-# The head unit's slice for its standard services, where carplay and
-# aapd run: not ahead of the HMI, and level with the services it
-# patches and restarts, so its bounded steps get CPU time while the unit is busy.
+# The head unit's slice for its standard services, where carplay
+# runs: not ahead of the HMI, and level with the service it patches and
+# restarts, so its bounded steps get CPU time while the unit is busy.
 Slice=standard.slice
 LimitCORE=1
 # On stop, signal only the daemon (not its mount/patch/systemctl children), and

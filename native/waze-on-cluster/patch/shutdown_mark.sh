@@ -6,20 +6,16 @@
 # /var/opt goes read-only. recmgr's or crashhandler's restart after a crash
 # and a switch-off are both an NSM shutdown that stops no service, so for
 # boot recovery (recovery.js) it writes "<boot id> running|failed|stopped"
-# for carplay.service to <state dir>/shutdown and for aapd.service to
-# <state dir>/shutdown-aapd, followed by " crash" when recmgr or
+# for carplay.service to <state dir>/shutdown, followed by " crash" when recmgr or
 # crashhandler asked for this restart (their restartInfo.xml, which each
 # deletes at its start, is there and was written in this boot: not before
 # /proc/stat's btime, not after now), " ran" when systemd started the
 # service in this boot (ExecMainStartTimestampMonotonic above 0), and
 # " up <s>", the boot's uptime.
 # failed is a Result
-# other than success, except a SIGKILL of aapd (Result signal, ExecMainCode
-# 2, status 9; an oom-kill stays failed), which its watcher takes for no
-# crash either: aapd.service has no SuccessExitStatus=SIGKILL, as
-# carplay.service's drop-in gives carplay. It writes nothing for a service
-# whose state cannot be read within WAIT seconds, and queries both services in parallel
-# so the remount waits for only one timeout.
+# other than success (a SIGKILL of carplay is a success: its drop-in has
+# SuccessExitStatus=SIGKILL). It writes nothing when the state cannot be
+# read within WAIT seconds.
 DIR=${WOC_STATE_DIR:-/var/opt/waze-on-cluster}
 BOOT_ID=${WOC_BOOT_ID:-/proc/sys/kernel/random/boot_id}
 SYSTEMCTL=${WOC_SYSTEMCTL:-systemctl}
@@ -47,12 +43,12 @@ done
 # /var/opt.
 RUN=${WOC_RUN_DIR:-/run}
 
-# mark <unit> <file> [sigkill-is-stopped]
+# mark <unit> <file>
 mark() {
   # The unit has no timeout(1) on its path: systemctl runs in the background
   # and is killed after WAIT seconds.
   out="$RUN/woc-$2.$$.show"
-  "$SYSTEMCTL" show "$1" -p ActiveState -p Result -p ExecMainCode -p ExecMainStatus -p ExecMainStartTimestampMonotonic > "$out" 2>/dev/null &
+  "$SYSTEMCTL" show "$1" -p ActiveState -p Result -p ExecMainStartTimestampMonotonic > "$out" 2>/dev/null &
   pid=$!
   (
     trap 'kill "$timer" 2>/dev/null; exit 0' TERM
@@ -74,11 +70,7 @@ mark() {
         *) state=stopped ;;
       esac ;;
     *Result=*)
-      state=failed
-      if [ -n "$3" ] && printf '%s\n' "$show" | grep -qx 'Result=signal' && printf '%s\n' "$show" | grep -qx 'ExecMainCode=2' &&
-         printf '%s\n' "$show" | grep -qx 'ExecMainStatus=9'; then
-        state=stopped
-      fi ;;
+      state=failed ;;
     *) return ;;
   esac
   # Renamed whole into place; var-opt-ro.service syncs /var/opt next.
@@ -87,8 +79,5 @@ mark() {
   printf '%s %s%s%s up %s\n' "$boot" "$state" "$crash" "$ran" "$up" > "$DIR/$2.tmp" && mv -f "$DIR/$2.tmp" "$DIR/$2"
 }
 
-mark carplay.service shutdown &
-carplay=$!
-mark aapd.service shutdown-aapd sigkill
-wait "$carplay"
+mark carplay.service shutdown
 exit 0

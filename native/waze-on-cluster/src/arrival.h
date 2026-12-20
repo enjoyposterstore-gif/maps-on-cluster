@@ -63,16 +63,16 @@ inline int arrival_minute(const uint8_t *p, size_t n)
     return hour * 60 + minute;
 }
 
-inline std::string format_arrival(int minute, bool twelve_hour)
+/* Minutes since midnight as the card shows them: always the 12-hour clock
+ * and without AM or PM, "2:01" for 14:01, so the card keeps its room for the
+ * road (this fork; the original follows iDrive's clock format and adds AM
+ * or PM). "" for none (negative). */
+inline std::string format_arrival(int minute)
 {
     if (minute < 0)
         return "";
-    const int hour = minute / 60;
     char out[16];
-    if (twelve_hour)
-        std::snprintf(out, sizeof out, "%d:%02d %s", (hour + 11) % 12 + 1, minute % 60, hour < 12 ? "AM" : "PM");
-    else
-        std::snprintf(out, sizeof out, "%02d:%02d", hour, minute % 60);
+    std::snprintf(out, sizeof out, "%d:%02d", (minute / 60 + 11) % 12 + 1, minute % 60);
     return out;
 }
 
@@ -219,21 +219,6 @@ inline ArrivalCheck check_arrival(const uint8_t *p, size_t n, int local_now, int
  * the clock's time when the payload came. */
 class ArrivalShown {
 public:
-    /* Vehicle.statusNewCurrentUnitsStatusExt is 11 one-byte enums.
-     * unitOfMeasurementTime follows language: 1 is 12 h, 2 is 24 h.
-     * Keep the last known format through missing or invalid samples.
-     * A format change must not recheck an old ETA against a later clock. */
-    bool units(const uint8_t *p, size_t n)
-    {
-        if (!p || n != 11 || (p[1] != 1 && p[1] != 2))
-            return false;
-        const bool twelve_hour = p[1] == 1;
-        if (twelve_hour_ == twelve_hour)
-            return false;
-        twelve_hour_ = twelve_hour;
-        time_ = format_arrival(minute_, twelve_hour_);
-        return !time_.empty();
-    }
     /* A finalDestinationInfo payload, checked against the car's local time
      * of day local_now (-1: not known); true when what the card shows
      * changed. */
@@ -282,7 +267,7 @@ private:
     bool check(int local_now)
     {
         check_ = check_arrival(payload_.data(), payload_.size(), local_now, &minute_, &diff_s_);
-        const std::string time = format_arrival(minute_, twelve_hour_);
+        const std::string time = format_arrival(minute_);
         const std::string left = time.empty() ? std::string() : time_left(payload_.data(), payload_.size());
         const bool changed = time != time_ || left != left_;
         time_ = time;
@@ -292,7 +277,6 @@ private:
 
     std::vector<uint8_t> payload_;   /* the last payload's fixed part */
     int minute_ = -1;
-    bool twelve_hour_ = false;
     std::string time_, left_;
     ArrivalCheck check_ = ArrivalCheck::None;
     int diff_s_ = 0;

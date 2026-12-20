@@ -7,7 +7,7 @@
  *   node release/fork.js --bin <dir> --renderer <cluster-render@x.y.z.tgz> --repo <owner>/<name> --out <dir>
  *
  * --bin holds waze-on-cluster's programs (component.json, build/target/...):
- * waze-on-cluster, woc-aa-relays and libwocpatch.so as `make target` builds
+ * waze-on-cluster and libwocpatch.so as `make target` builds
  * them, and the two Rust daemons, woc-recovery and woc-journal. Those are the
  * original's, from its waze-on-cluster package: daemon/ is unchanged here.
  * --renderer is the original's cluster-render package, republished as it is;

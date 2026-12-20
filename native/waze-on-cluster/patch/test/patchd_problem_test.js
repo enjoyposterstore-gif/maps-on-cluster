@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* The problem patchd keeps for the Store's row (STATUS_FILE's "problem"),
- * with fake patchers (WOC_CARPLAY_PATCHER, WOC_AAPD_PATCHER) and fake
+ * with a fake patcher (WOC_CARPLAY_PATCHER) and fake
  * in-memory records: a patch the owner has on whose patcher cannot load a
  * module of its own, or throws after its first lines, is a problem,
- * written once both patches were read; a status read that says the same
+ * written once the patch was read; a status read that says the same
  * does not write the file again; a head unit or coding the tool refuses,
  * a patch the owner removed, a plan cut short, waiting to be planned again
  * or cut off by its timeout, a plan waiting for the next start and a
  * patcher killed by a signal (a read that concluded nothing) are none;
- * both patches with the same reason make one line; a plan that failed
+ * a plan that failed
  * (the Patch button's too), or an arm that failed, is one; a record
  * another program changes is read again without a status request; a patch
  * that works again removes the field, keeping the file's other fields, and
@@ -30,9 +30,7 @@ var VAR = path.join(dir, 'var');
 var STATUS = path.join(VAR, 'status.json');
 var SOCK = path.join(dir, 'sock', 'patch.sock');
 var CARPLAY = path.join(dir, 'carplay');
-var AAPD = path.join(dir, 'aapd');
 var MODE = path.join(dir, 'mode');      /* the fake carplay patcher's behaviour */
-var AA_MODE = path.join(dir, 'aa-mode');
 var BIN = path.join(dir, 'bin');
 var PATCHERS = path.join(dir, 'patchers');
 [VAR, BIN, PATCHERS, path.join(dir, 'units')].forEach(function (d) { fs.mkdirSync(d); });
@@ -57,7 +55,7 @@ function patcher(name, modeFile) {
     ].join('\n') + '\n');
     return f;
 }
-var CP_PATCHER = patcher('carplay_patch.js', MODE), AA_PATCHER = patcher('aapd_patch.js', AA_MODE);
+var CP_PATCHER = patcher('carplay_patch.js', MODE);
 fs.writeFileSync(path.join(BIN, 'systemctl'), '#!/bin/sh\necho MainPID=0\n', { mode: 0o755 });
 fs.writeFileSync(path.join(BIN, 'journalctl'), '#!/bin/sh\nexec sleep 600\n', { mode: 0o755 });
 
@@ -80,7 +78,7 @@ function failedPlan() {
     catch (e) { return false; }
 }
 function needsPlan(name, why, failed) {
-    record(name, { v: 1, enabled: true, needsPlan: true, target: name === 'carplay' ? CARPLAY : AAPD, args: [], error: why, failed: failed === true });
+    record(name, { v: 1, enabled: true, needsPlan: true, target: CARPLAY, args: [], error: why, failed: failed === true });
 }
 
 var ENV = Object.assign({}, process.env, {
@@ -90,10 +88,8 @@ var ENV = Object.assign({}, process.env, {
     WOC_STATE_DIR: VAR,
     WOC_LOCAL_CONF: path.join(VAR, 'local.conf'),
     WOC_CARPLAY: CARPLAY,
-    WOC_AAPD: AAPD,
-    WOC_AAPD_CONF: path.join(dir, 'aapd.conf'),
+    WOC_AAPD: path.join(dir, 'aapd'),
     WOC_CARPLAY_PATCHER: CP_PATCHER,
-    WOC_AAPD_PATCHER: AA_PATCHER,
     WOC_REPORT_AFTER_MS: '100',
     WOC_UNIT_DIRS: path.join(dir, 'units'),
     WOC_PRELOAD_DIR: path.join(dir, 'run'),
@@ -160,9 +156,8 @@ function shows() { return out.split('\n').filter(function (l) { return /the Stor
 
 (async function () {
     /* 0.17.0 on a car: the carplay patcher cannot load its locator, and the
-     * install's plan failed the same way; no Android Auto on this unit. */
+     * install's plan failed the same way. */
     fs.writeFileSync(MODE, 'crash');
-    fs.writeFileSync(AA_MODE, 'none');
     needsPlan('carplay', CRASH, true);
     p = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
     p.stdout.on('data', function (d) { out += d; });
@@ -193,19 +188,7 @@ function shows() { return out.split('\n').filter(function (l) { return /the Stor
     await expect('a patch the owner removed: no problem', function () { return readStatus() === null; });
 
     needsPlan('carplay', CRASH, true);
-    fs.writeFileSync(AAPD, 'a stand-in for aapd\n');
-    fs.writeFileSync(AA_MODE, 'crash');
-    needsPlan('aapd', CRASH, true);
-    await expect('both patches, the same reason: one line',
-        function () { return problem() === "CarPlay and Android Auto patches not working: Cannot find module './cinemo_view_locate.js'"; });
-    var n1 = shows();
-    car.set(car.NONE);
-    await statusRead();
-    ok('both patches cleared in one status: one write, no line between', readStatus() === null && shows() === n1 + 1, out.split('\n').slice(-4).join(' | '));
-    car.set(car.HIGH);
-    await expect('both lines again', function () { return /^CarPlay and Android Auto/.test(problem() || ''); });
-    record('aapd', { v: 1, enabled: false, by: 'user' });
-    await expect('Android Auto removed by the owner: CarPlay\'s line alone', function () { return problem() === want; });
+    await expect('taken over again: the problem again', function () { return problem() === want; });
 
     fs.writeFileSync(MODE, 'partial');
     await expect('a patcher that throws after its first lines: the problem', function () { return problem() === 'CarPlay patch not working: the read broke off'; });
