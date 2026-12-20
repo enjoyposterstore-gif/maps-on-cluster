@@ -7,10 +7,11 @@
 #                             keyframe wait, the turn-box setting, the turn card and the
 #                             navigation's route box and arrival time it shows, the cluster's navigation
 #                             view that keeps the box empty, the map's saved settings,
-#                             the opt-in settings, aapd's input relay payloads, the map feed
+#                             the opt-in settings, aapd's input relay payloads (not shipped by this fork), the map feed
 #                             against the shared renderer, the kit's tests, patcher,
 #                             the aapd locator on every build in AAPD_BIN and
-#                             AAPD_BINS, the Android Auto layouts' locator (CINEMO_AA_LIB), patchd patch/install activation/DLT/restart/driver profiles, the CarPlay
+#                             AAPD_BINS, the Android Auto layouts' locator (CINEMO_AA_LIB), patchd patch/install activation/DLT/restart/driver profiles, the map
+#                             started again, the kept check of CarPlay's program, the CarPlay
 #                             Wi-Fi band, capture, boot-recovery, journal keeper, logs
 #                             page, the logs archive and its firewall rule, unit tests,
 #                             rollback against the latest release (test-history for every release),

@@ -35,6 +35,14 @@
                 <property id="2" value="1"/>
                 <property id="3" value="0"/>
             </component>
+            <component id="45" type="button" widget="LT_Button_2Row_1TextDyn">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+            </component>
+            <component id="46" type="label" widget="LT_Label_3Row_1TextDyn">
+                <property id="2" value="0"/>
+                <property id="3" value="0"/>
+            </component>
             <component id="98" type="label" widget="LT_Label_3Row_1TextDyn">
                 <property id="2" value="0"/>
                 <property id="3" value="0"/>
@@ -117,33 +125,6 @@
             <component id="30" type="label" widget="LT_Label_3Row_1TextDyn">
                 <property id="2" value="0"/>
                 <property id="3" value="0"/>
-            </component>
-            <component id="73" type="separator">
-                <property id="2" value="1"/>
-            </component>
-            <component id="91" type="label" widget="LT_Label_Header_1Row">
-                <property id="2" value="1"/>
-                <property id="3" value="0"/>
-            </component>
-            <component id="22" type="label" widget="LT_Label_3Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="0"/>
-            </component>
-            <component id="23" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="24" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="28" type="slider" widget="LT_Slider_LeftJustified_Fill_Steps">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="27" type="checkBox" widget="LT_CheckBox_3Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
             </component>
             <component id="34" type="button" widget="LT_Button_2Row_1TextDyn">
                 <property id="2" value="0"/>

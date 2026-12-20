@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.20.0
+
+The app can start the map again (`map-restart`): the renderer and the map
+service, then CarPlay if a phone is connected and still sends no map, then a
+head-unit restart is offered.
+
+The check of CarPlay's program, which reads all of it, runs once and is kept
+until the program, the plan or this tool changes, instead of at every start.
+
+Android Auto is out. Its patch from an earlier version is turned off at
+install.
+
+The turn card shows arrival times on a 12-hour clock without AM/PM.
+
+Takes in the original's 0.18.4 and 0.18.5.
+
 ## 0.19.0
 
 A fork for a 3 Series (G20) with iDrive 7 and no head-up display.
@@ -15,6 +31,7 @@ cluster (`car_picture`), in place of BMW's map; BMW's map is back while its
 own route guides.
 
 The map no longer goes on the head-up display, and iDrive 8 is refused.
+
 ## 0.18.5
 
 Maps on cluster checks CarPlay and Android Auto compatibility faster.

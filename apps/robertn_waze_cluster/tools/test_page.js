@@ -63,17 +63,13 @@ class FakeComponent extends EventEmitter {
         if (type === 'label') {
             this.setEnabled = undefined;   /* the HMI greys no label */
         }
-        /* the oap-sdk's ValueList and Slider: no setEnabled or setVisible, only
-         * setProperty; the HMI moves their value itself, the SDK writing it */
-        if (type === 'valueList' || type === 'dropDownMenu' || type === 'slider' || type === 'preview') {
+        /* the oap-sdk's ValueList: no setEnabled or setVisible, only
+         * setProperty; the HMI moves its value itself, the SDK writing it */
+        if (type === 'valueList' || type === 'dropDownMenu' || type === 'preview') {
             this.setEnabled = this.setVisible = undefined;
         }
         if (type === 'valueList' || type === 'dropDownMenu') {
             this.on('action', ({ row }) => { this.cells.SelectedItem = row; });
-        }
-        if (type === 'slider') {
-            this._step = 0;
-            this.on('action', ({ subType }) => this.setStepValue((this.cells['0:Value'] || 0) + (subType === 4 ? 1 : -1)));
         }
     }
     getId() { return this.id; }
@@ -86,21 +82,10 @@ class FakeComponent extends EventEmitter {
         } else if (cell === 'eParam_RowSelected') {
             this.selected = value;
             this.ticks.push(value);
-        } else if (this.desc.type !== 'valueList' && (this.desc.type !== 'slider' || cell === 'TextDescription')) {
+        } else if (this.desc.type !== 'valueList') {
             this.text = value;
         }
         return Promise.resolve();
-    }
-    /* the SDK's Slider: held between its ends, 'changed' when it moves */
-    setStepValue(v) {
-        const row = this.desc.rows[0];
-        const max = this.cells['0:MaxValue'] !== undefined ? this.cells['0:MaxValue'] : row.MaxValue.value;
-        const value = Math.max(row.MinValue.value, Math.min(max, v));
-        if (value !== this._step) {
-            this._step = value;
-            this.emit('changed', value);
-        }
-        return this.setValue(0, 'Value', value, 'SInt');
     }
     setProperty(name, value) {
         if (name === 'Visible') return FakeComponent.prototype.setVisible.call(this, value === 1);
@@ -120,9 +105,8 @@ class FakeComponent extends EventEmitter {
         }
         this.emit('action');
     }
-    /* An item of the value list picked; the slider turned a step (Increase 4, Decrease 5). */
+    /* An item of the value list picked. */
     pick(row) { this.emit('action', { row }); }
-    turn(dir) { this.emit('action', { row: 0, subType: dir > 0 ? 4 : 5 }); }
     setEnabled(enabled) { this.enabled = enabled; this.enabledSeen.add(enabled); return Promise.resolve(); }
     setVisible(visible) { this.visible = visible; shownOrHidden.add(this.desc.name); return Promise.resolve(); }
     updateResources() { return Promise.resolve(); }
@@ -236,35 +220,35 @@ async function main() {
         .matchAll(/<component id="(\d+)" type="(\w+)"(?: widget="(\w+)")?/g)].map((m) => [m[1], m[2], m[3]]);
     /* application.xml orders the rows; uiDescription holds them by id */
     const shipped = (d) => (d.type === 'valueList' ? `${d.cells.HeaderText.value}: ${d.rows[d.cells.SelectedItem.value].ItemSelectionText.value}`
-        : d.type === 'slider' ? d.rows[0].TextDescription.value : d.rows[0].Text.value);
+        : d.rows[0].Text.value);
     const main = xmlIds('1').filter(([, type]) => type !== 'preview' && type !== 'separator').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocLayoutsPending ', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: Off', 'wocTurnCardCp Turn card: Off', 'wocTurnCardShow Show an example', 'wocTurnCardHint ',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocMapRestart Restart cluster map', 'wocMapRestartStatus ', 'wocLayoutsPending ', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: Off', 'wocTurnCardCp Turn card: Off', 'wocTurnCardShow Show an example', 'wocTurnCardHint ',
         'wocSpeed Speed limit sign: Off', 'wocSpeedStatus Speed limit: \u2014', 'wocCar Show my car when there is no map', 'wocLogs Logs',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Cluster map colours: Auto',
         'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
-        'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
-        'wocAaZoom Zoom: —', "wocAaCard Hide phone's turn card",
         'wocRestart Restart head unit', 'wocRestartStatus '],
-        'the main page: three sections, in order');
+        'the main page: two sections, in order');
     assert.deepStrictEqual(xmlIds('1').map(([id, type]) => `${id} ${type}`).sort(),
         Object.entries(components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the main page');
     const widgets = {};
     xmlIds('1').forEach(([id, , widget]) => { widgets[components[id].name] = widget; });
-    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => widgets[n]), Array(3).fill('LT_Label_Header_1Row'),
+    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay'].map((n) => widgets[n]), Array(2).fill('LT_Label_Header_1Row'),
         'the section headers are header rows');
     /* application.xml's property 3: 0 a row the controller passes over, 3 one it stops on */
     const focus = Object.fromEntries([...XML.split('<container id="2"')[0]
         .matchAll(/<component id="(\d+)"[^>]*>\s*<property id="2" value="\d"\/>\s*<property id="3" value="(\d)"\/>/g)]
         .map((m) => [components[m[1]].name, m[2]]));
-    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => [focus[n], components[Object.keys(components)
-        .find((id) => components[id].name === n)].properties.Focusable.value]), Array(3).fill(['0', 0]), 'the section headers take no focus');
+    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay'].map((n) => [focus[n], components[Object.keys(components)
+        .find((id) => components[id].name === n)].properties.Focusable.value]), Array(2).fill(['0', 0]), 'the section headers take no focus');
     assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
     assert.deepStrictEqual([widgets.wocGuide, widgets.wocProfile], Array(2).fill('LT_CheckBox_2Row_1TextDyn'));
-    assert.deepStrictEqual([widgets.wocAaCard, widgets.wocCar, widgets.wocCpSameView], Array(3).fill('LT_CheckBox_3Row_1TextDyn'),
+    assert.deepStrictEqual([widgets.wocCar, widgets.wocCpSameView], Array(2).fill('LT_CheckBox_3Row_1TextDyn'),
         'room for long translations and pending changes');
+    assert.deepStrictEqual([widgets.wocMapRestart, widgets.wocMapRestartStatus], ['LT_Button_2Row_1TextDyn', 'LT_Label_3Row_1TextDyn']);
+    assert(!Object.values(components).some((d) => /^woc(Aa|HeadAa|SepAa)/.test(d.name)), 'no Android Auto on the page');
     // A native value list can hide the state's preview unless it names the pane itself.
     for (const id of ['62', '40', '74', '42', '95']) {
         const list = components[id];
@@ -273,7 +257,6 @@ async function main() {
         const xml = XML.split(`<component id="${id}" `)[1].split('</component>')[0];
         assert(xml.includes('<property id="4" value="70"/>'), `${list.name} needs its own preview reference`);
     }
-    assert.strictEqual(widgets.wocAaZoom, 'LT_Slider_LeftJustified_Fill_Steps');
     assert.deepStrictEqual([components['40'].name, components['40'].rows.map((r) => r.ItemText.value)], ['wocTurnCard', ['Off', 'Below the arrow', 'At the top']]);
     assert.deepStrictEqual(components['74'].rows.map((r) => r.ItemText.value), ['Off', 'Below the arrow', 'At the top', 'From map app (CarPlay)']);
     assert(/<component id="74" type="valueList" widget="LT_ValueList_Regular">\s*<property id="2" value="0"\/>/.test(XML));
@@ -282,16 +265,14 @@ async function main() {
         ['wocSpeed', ['Off', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps']]);
     assert.strictEqual(components['42'].rows.length, SPEED_MODES.length, 'a row for each way');
     assert.deepStrictEqual([components['95'].name, components['95'].rows.map((r) => r.ItemText.value)], ['wocCpColours', ['Auto', 'Light', 'Dark']]);
-    assert.deepStrictEqual([components['28'].name].concat(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['28'].rows[0][k].value)),
-        ['wocAaZoom', 0, 25, 25], 'the zoom: one step for each 10 dpi from 150 to 400, as patchd ships');
     /* every info row reads "Name: Value" */
-    assert(main.filter(([, type, name]) => type === 'label' && !/^wocHead|^(wocProfileStatus|wocRestartStatus|wocWifi|wocWifiHint|wocTurnCardHint|wocCpSameViewOff|wocLayoutsPending)$/.test(name))
+    assert(main.filter(([, type, name]) => type === 'label' && !/^wocHead|^(wocProfileStatus|wocRestartStatus|wocMapRestartStatus|wocWifi|wocWifiHint|wocTurnCardHint|wocCpSameViewOff|wocLayoutsPending)$/.test(name))
         .every(([, , , text]) => /^[A-Z][A-Za-z ]+: [A-Z\u2014]/.test(text)), 'info rows as Name: Value');
     const hidden = Object.values(components).filter((d) => d.properties && d.properties.Visible.value !== 1).map((d) => d.name);
-    assert.deepStrictEqual(hidden.sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
+    assert.deepStrictEqual(hidden.sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocMapRestartStatus', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
         'wocTurnCardCp', 'wocTurnCardHint', 'wocWifi', 'wocWifiHint']);
     assert(/<component id="34" type="button" widget="LT_Button_2Row_1TextDyn">\s*<property id="2" value="0"\/>/.test(XML), 'application.xml: the restart, hidden');
-    ['29', '30', '64', '94', '97', '98'].forEach((id) => assert(new RegExp(`<component id="${id}" type="label" widget="LT_Label_[23]Row_1TextDyn">\\s*<property id="2" value="0"\\/>\\s*` +
+    ['29', '30', '46', '64', '94', '97', '98'].forEach((id) => assert(new RegExp(`<component id="${id}" type="label" widget="LT_Label_[23]Row_1TextDyn">\\s*<property id="2" value="0"\\/>\\s*` +
         '<property id="3" value="0"\\/>').test(XML), `application.xml: ${components[id].name}, hidden and unfocusable`));
     console.log('ok   native sections, Show on first, both Turn card lists in place and conditional rows hidden');
     const logsPage = UI.containers['2'];
@@ -311,7 +292,7 @@ async function main() {
         assert.deepStrictEqual(state.properties.Preview, { value: slot, type: 'UInt' });
     }
     assert.deepStrictEqual(xmlIds('1').filter(([, type]) => type === 'separator')
-        .map(([id]) => components[id].name), ['wocSepCarPlay', 'wocSepAa']);
+        .map(([id]) => components[id].name), ['wocSepCarPlay']);
     assert.deepStrictEqual(Object.keys(focus).filter((n) => focus[n] === '3').sort(), Object.keys(MAIN).sort(),
         'every setting the controller can focus has a preview');
     assert.strictEqual(APP_JSON.application.entryPoints.length, 1);
@@ -353,8 +334,7 @@ async function main() {
             const row = byName[name];
             if (!row.visible) continue;
             const selection = item.choices ? item.choices[row.cells.SelectedItem] : item;
-            const caption = name.startsWith('wocCp') ? HINTS.carplay
-                : ['wocAaZoom', 'wocAaCard'].includes(name) ? HINTS.aaPatch : selection.text;
+            const caption = name.startsWith('wocCp') ? HINTS.carplay : selection.text;
             row.emit('focus', item.choices ? { row: 0xffffffff } : { value: 1 });
             expectPreview(selection, caption);
             if (row.desc.type === 'valueList') {
@@ -388,8 +368,8 @@ async function main() {
         byName.wocLogsRow5.emit('focus', { row: 0 });
         assert.strictEqual(logsPreview['0:Description'], LOGS.capture, 'layout events are not focus');
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCar', 'wocCpSameView', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocLogs', 'wocLogsSave', 'wocProfile',
+        assert.deepStrictEqual(bound, ['wocCapture', 'wocCar', 'wocCpSameView', 'wocDisable', 'wocEnable',
+            'wocGuide', 'wocLogs', 'wocLogsSave', 'wocMapRestart', 'wocProfile',
             'wocRestart', 'wocTurnCardShow'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
@@ -411,83 +391,39 @@ async function main() {
         assert.deepStrictEqual(render.received, [], 'no command to the render');
         console.log('ok   CarPlay\'s Remove patch button enabled while patched, CarPlay\'s Patch button while not; presses go to the patch daemon, none to the render');
 
-        /* Android Auto next to CarPlay: its line, Patch, then Remove patch, the zoom and the card. */
-        const aaRow = () => ['wocAaEnable', 'wocAaDisable', 'wocAaZoom', 'wocAaCard'].map((n) => byName[n].enabled);
-        const zoom = byName.wocAaZoom;
-        await until('Android Auto off, Patch enabled', () => byName.wocAaStatus.text === 'Status: Not patched' &&
-            JSON.stringify(aaRow()) === JSON.stringify([true, false, false, false]) && zoom.text === 'Zoom: —' && zoom.cells['0:Value'] === 0 &&
-            byName.wocAaCard.text === "Hide phone's turn card" && byName.wocAaCard.selected === false);
-        zoom.emit('focus', { value: true });
-        expectPreview(MAIN.wocAaZoom, HINTS.aaPatch);
-        byName.wocAaEnable.emit('action');
-        await until('Android Auto armed, waiting for the restart; Zoom and the card offered meanwhile', () =>
-            byName.wocAaStatus.text === 'Status: Patched after restart' && JSON.stringify(aaRow()) === JSON.stringify([false, true, true, true]) &&
-            byName.wocRestart.visible === true);
-        expectPreview(MAIN.wocAaZoom);
-        byName.wocRestart.emit('focus', { value: true });
-        expectPreview(MAIN.wocRestart);
-        zoom.emit('focus', { value: true });
-        patch.aaStart();
-        await until('Android Auto on', () => byName.wocAaStatus.text === 'Status: Patched' &&
-            JSON.stringify(aaRow()) === JSON.stringify([false, true, true, true]));
-        assert.deepStrictEqual([zoom.text, zoom.cells['0:Value'], zoom.cells['0:MaxValue'], zoom.cells['0:NumberOfSteps']], ['Zoom: 180 dpi', 3, 25, 25],
-            'the zoom: 180 dpi at step 3 of patchd\'s 150 to 400 by 10');
-        zoom.turn(-1);
-        assert.deepStrictEqual([zoom.text, zoom.cells['0:Value'], patch.count('aa-density')], ['Zoom: 170 dpi (after restart)', 2, 0],
-            'a turn: shown at once, sent once it rests');
-        await until('zoomed out, waiting for the restart', () => patch.received.some((m) => m.cmd === 'aa-density' && m.value === 170) &&
-            zoom.text === 'Zoom: 170 dpi (after restart)' && zoom.cells['0:Value'] === 2 && byName.wocAaStatus.text === 'Status: Patched after restart' &&
-            zoom.enabled === true);
-        /* a turn patchd refuses: back to patchd's density */
-        patch.aaRefuse = 'changed moments ago; try again in a few seconds';
-        zoom.turn(1);
-        zoom.turn(1);
-        assert.deepStrictEqual([zoom.text, zoom.cells['0:Value']], ['Zoom: 190 dpi (after restart)', 4]);
-        await until('refused: back to 170', () => patch.count('aa-density') === 2 && zoom.cells['0:Value'] === 2 &&
-            zoom.text === 'Zoom: 170 dpi (after restart)');
-        assert.strictEqual(patch.received.filter((m) => m.cmd === 'aa-density').pop().value, 190, 'two steps, one density');
-        patch.aaRefuse = null;
-        assert(status.text !== '' && !/Android Auto/.test(status.text), 'CarPlay\'s line is its own');
-        await until('the card shown, offered while the Zoom waits', () => byName.wocAaCard.enabled === true && byName.wocAaCard.selected === false);
-        const card = byName.wocAaCard;
-        card.ticks.length = 0;
-        card.press();
-        await until('card hidden, waiting for the restart', () => patch.received.some((m) => m.cmd === 'aa-card' && m.value === 'hidden') &&
-            patch.aa.pending === 'apply' && patch.aa.diskCard === 'hidden' && patch.aa.runCard === 'shown' && card.selected === true &&
-            card.text === "Hide phone's turn card (after restart)");
-        await sleep(100);
-        assert(card.ticks.every((t) => t === true), `ticked from the press on, never unticked meanwhile: ${JSON.stringify(card.ticks)}`);
-        patch.aa = Object.assign({}, patch.aa, { state: 'unknown', pending: 'apply', aapd: 'deferred', dpi: 160, density: 160, runDpi: 180, runCard: 'shown' });
-        patch.announce('patched', 'high', null);
-        await until('waiting for a restart', () => zoom.text === 'Zoom: 160 dpi (after restart)' && zoom.cells['0:Value'] === 1 &&
-            byName.wocAaCard.text === "Hide phone's turn card (after restart)" && byName.wocAaCard.selected === true &&
-            byName.wocAaStatus.text === 'Status: Patched after restart' && byName.wocRestart.visible === true);
-        patch.aa = { state: 'original', density: 160, densities: [150, 400, 10], conflict: 'not supported on this cluster (KI_KOMBI_VARIANT 4; the map is made for KI_KOMBI_VARIANT 7)' };
-        patch.announce('patched', 'high', null);
-        await until('not supported', () => byName.wocAaStatus.text === 'Status: Not supported — this cluster' &&
-            JSON.stringify(aaRow()) === JSON.stringify([false, false, false, false]) && byName.wocRestart.visible === false &&
-            zoom.text === 'Zoom: \u2014' && zoom.cells['0:Value'] === 0);
-        expectPreview(MAIN.wocAaZoom, HINTS.aaStatus);
-        card.emit('focus', { value: true });
-        expectPreview(MAIN.wocAaCard, HINTS.aaStatus);
-        await sleep(450);
-        zoom.turn(1);
-        await until('a greyed slider turned: back where it was', () => zoom.cells['0:Value'] === 0);
-        await sleep(600);
-        assert.strictEqual(patch.count('aa-density'), 2, 'nothing sent');
-        patch.aa = { state: 'patched', pending: 'revert', dpi: 160, density: 160, diskCard: 'shown', densities: [150, 400, 10] };
-        patch.announce('patched', 'high', null);
-        await until('removal pending', () => byName.wocAaStatus.text === 'Status: Removed after restart' && !card.enabled);
-        expectPreview(MAIN.wocAaCard, HINTS.aaStatus);
-        delete patch.aa.pending;
-        patch.aa.changeAt = Date.now() + 5000;
-        patch.announce('patched', 'high', null);
-        await until('temporary delay', () => byName.wocAaStatus.text === 'Status: Patched' && !card.enabled);
-        expectPreview(MAIN.wocAaCard);
-        delete patch.aa.changeAt;
-        patch.announce('patched', 'high', null);
-        console.log('ok   Android Auto: its own line, Patch, Remove patch, the Zoom slider and the Hide phone\'s turn card checkbox with their values, marked while waiting; ' +
-            'a turn shown at once and sent once it rests, a refused one back to patchd\'s; not supported on this cluster: every row greyed');
+        {
+            /* the map started again: the row under the map's, its line, and the head-unit restart once nothing else helped */
+            const button = byName.wocMapRestart, line = byName.wocMapRestartStatus;
+            await until('offered, nothing to say', () => button.enabled === true && button.text === 'Restart cluster map' && line.visible === false);
+            button.emit('focus', { value: true });
+            expectPreview(MAIN.wocMapRestart);
+            button.emit('action');
+            await until('running', () => line.visible === true && line.text === 'Map restart: Restarting the map…' && button.enabled === false &&
+                byName.wocEnable.enabled === false && byName.wocDisable.enabled === false);
+            await until('sent once', () => patch.count('map-restart') === 1);
+            patch.mapStep('carplay');
+            await until('CarPlay', () => line.text === 'Map restart: Reconnecting CarPlay…');
+            assert.strictEqual(byName.wocRestart.visible, false);
+            patch.mapEnd('head-unit');
+            await until('did not help: the head-unit restart', () => line.text === 'Map restart: Did not help — restart the head unit' &&
+                button.enabled === true && byName.wocRestart.visible === true && byName.wocRestart.enabled === true);
+            byName.wocRestart.emit('focus', { value: true });
+            expectPreview(MAIN.wocRestart, HINTS.mapHeadUnit);
+            patch.mapEnd('shown');
+            await until('the map is back', () => line.text === 'Map restart: The map is back' && byName.wocRestart.visible === false);
+            patch.mapRestart = { state: 'idle' };
+            patch.announce(patch.state, patch.panel, null);
+            await until('nothing left to say', () => line.visible === false);
+            /* the patch off: greyed, and the preview says what it needs */
+            button.emit('focus', { value: true });
+            patch.announce('original', null, null);
+            await until('greyed', () => button.enabled === false);
+            expectPreview(MAIN.wocMapRestart, HINTS.mapPatch);
+            patch.announce('patched', 'high', null);
+            await until('offered again', () => button.enabled === true);
+            expectPreview(MAIN.wocMapRestart);
+            console.log('ok   Restart cluster map: its line for each step and what came of it, the head-unit restart once it did not help, greyed without the patch');
+        }
 
         {
             /* the turn card: a value list, At the top as shipped; each pick at once and through the render; the example only while it is on */
@@ -850,7 +786,7 @@ async function main() {
          * greyed, Remove patch and the restart offered. */
         patch.pending = 'apply';
         patch.announce('unknown', 'high', 'patch written; takes effect at the next head-unit start', 'deferred');
-        await until('pending on screen', () => status.text === 'Status: Patched after restart' && byName.wocMap.text === 'Cluster map: Waiting for the phone' &&
+        await until('pending on screen', () => status.text === 'Status: Patched after restart' && byName.wocMap.text === 'Cluster map: Off' &&
             byName.wocEnable.enabled === false && byName.wocDisable.enabled === true &&
             byName.wocRestart.visible === true && byName.wocRestart.enabled === true);
         console.log('ok   a pending patch from the daemon: its line, Patch greyed, Remove patch and the restart offered');
@@ -863,7 +799,7 @@ async function main() {
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
         await until('pending from the marker', () => status.text === 'Status: Patched after restart' &&
             byName.wocEnable.enabled === false && byName.wocDisable.enabled === false && byName.wocRestart.visible === false &&
-            byName.wocAaStatus.text === 'Status: Unavailable');
+            byName.wocMapRestart.enabled === false);
         console.log('ok   installed, the daemon not yet running: the marker\'s pending patch, every button greyed');
 
         /* The daemon up with the pending patch: the restart press reboots once. */
@@ -987,15 +923,15 @@ async function main() {
         await until('applied', () => layoutsLine.visible === false);
         console.log('ok   map layouts: the line only while one waits for the next phone connection');
 
-        assert.deepStrictEqual([...shownOrHidden].filter((n) => !n.startsWith('wocLogsRow')).sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
+        assert.deepStrictEqual([...shownOrHidden].filter((n) => !n.startsWith('wocLogsRow')).sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocMapRestartStatus', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
             'wocTurnCard', 'wocTurnCardCp', 'wocTurnCardHint', 'wocTurnCardShow', 'wocWifi', 'wocWifiHint'], 'only the conditional rows are shown and hidden');
-        Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocTurnCard|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title' && d.type !== 'preview')
+        Object.values(components).filter((d) => !/^(wocRestart|wocMapRestartStatus|wocWifi|wocProfileStatus|wocTurnCard|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title' && d.type !== 'preview')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
-        ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoom', 'wocAaCard', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocSpeed',
+        ['wocEnable', 'wocDisable', 'wocMapRestart', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocSpeed',
             'wocCar', 'wocCpColours', 'wocCpSameView']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
-        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocSpeedStatus', 'wocRestartStatus']
+        ['wocStatus', 'wocMap', 'wocSpeedStatus', 'wocRestartStatus']
             .forEach((n) => assert(valueRow.test(byName[n].text), `${n}: "${byName[n].text}" as Name: Value`));
         console.log('ok   only conditional rows change visibility, disabled controls stay in place and status labels include their values');
 
@@ -1133,24 +1069,24 @@ async function main() {
             'Speed limit: {0}': 'Tempolimit: {0}', 'Show on': 'Anzeigen auf', 'From the centre screen': 'Vom mittleren Bildschirm',
             'Show my car when there is no map': 'Mein Auto ohne Karte zeigen',
             'Cluster map colours': 'Kartenfarben im Kombi', Light: 'Hell' };
-        const before = ['wocStatus', 'wocAaStatus', 'wocMap', 'wocLogsStatus', 'wocSpeedStatus'].map((n) => byName[n].text);
+        const before = ['wocStatus', 'wocMap', 'wocLogsStatus', 'wocSpeedStatus'].map((n) => byName[n].text);
         displayLanguage('DEUTSCH');
-        await until('German', () => byName.wocEnable.text === 'Patchen' && byName.wocAaDisable.text === 'Patch entfernen' &&
+        await until('German', () => byName.wocEnable.text === 'Patchen' && byName.wocDisable.text === 'Patch entfernen' &&
             byName.wocHeadGeneral.text === 'Allgemein' && byName.wocLogsSave.text === 'Logs speichern' &&
             byName.wocGuide.text === 'BMW-Abbiegebox ausblenden' && byName.wocStatus.text === before[0].replace(/^Status:/, 'Zustand:') &&
-            byName.wocAaStatus.text === before[1].replace(/^Status:/, 'Zustand:') && byName.wocLogsStatus.text.startsWith('Gespeicherte Logs: ') &&
-            byName.wocSpeedStatus.text === before[4].replace(/^Speed limit:/, 'Tempolimit:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
+            byName.wocLogsStatus.text.startsWith('Gespeicherte Logs: ') &&
+            byName.wocSpeedStatus.text === before[3].replace(/^Speed limit:/, 'Tempolimit:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
             byName.wocSpeed.cells['2:ItemText'] === 'Vom mittleren Bildschirm' && byName.wocShowOn.cells['0:ItemText'] === 'Cluster' &&
             byName.wocCar.text === 'Mein Auto ohne Karte zeigen' && byName.wocCpColours.cells.HeaderText === 'Kartenfarben im Kombi' &&
             byName.wocCpColours.cells['1:ItemText'] === 'Hell' && byName.wocCpColours.cells['2:ItemText'] === 'Dark');
         assert.strictEqual(preview['0:Description'], 'Das Kombi wieder BMW überlassen.');
         assert.strictEqual(byName.wocCpColours.cells['1:ItemSelectionText'], 'Hell');
-        assert.strictEqual(byName.wocMap.text, before[2], 'a word German lacks: its English');
+        assert.strictEqual(byName.wocMap.text, before[1], 'a word German lacks: its English');
         assert.strictEqual(byName.wocTurnCard.cells.HeaderText, 'Turn card', 'a word German lacks: its English');
         displayLanguage('ENGLISCH__US');
         await until('English again', () => byName.wocEnable.text === 'Patch' && byName.wocHeadGeneral.text === 'General' &&
             byName.wocLogsSave.text === 'Save logs' && byName.wocGuide.text === "Hide BMW's turn box" && byName.wocStatus.text === before[0] &&
-            byName.wocSpeedStatus.text === before[4] && byName.wocCar.text === 'Show my car when there is no map' && byName.wocCpColours.cells.HeaderText === 'Cluster map colours');
+            byName.wocSpeedStatus.text === before[3] && byName.wocCar.text === 'Show my car when there is no map' && byName.wocCpColours.cells.HeaderText === 'Cluster map colours');
         expectPreview(MAIN.wocShowOn.choices[1]);
         de.words = deWords;
         console.log('ok   a display language change writes every row again in its words, English for a word it lacks');

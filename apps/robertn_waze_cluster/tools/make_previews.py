@@ -156,13 +156,13 @@ def draw_preview(name):
         arrow(309, 210, 63, 0)
         route(617, 210, 416, 274)
         card(592, 121, colour=WHITE)
-    elif name.startswith('card-') or name == 'phone-card':
+    elif name.startswith('card-'):
         route(478, 210, 386, 314)
-        if name in ('card-bottom', 'phone-card'):
+        if name == 'card-bottom':
             card(478, 320, True)
         if name == 'card-top':
             card(478, 102)
-        elif name in ('card-off', 'phone-card'):
+        elif name == 'card-off':
             card(478, 102, colour=DIM)
             line(339, 172, 617, 47, colour=RED, width=11)
     elif name in ('phone-patch', 'phone-unpatch'):
@@ -187,11 +187,6 @@ def draw_preview(name):
         for y in (111, 145, 179):
             line(407, y, 549, y, colour=DIM)
         arrow(478, 213, 0, 99)
-    elif name == 'zoom':
-        circle(445, 178, 103, width=10)
-        line(517, 250, 615, 348, width=17)
-        line(387, 178, 503, 178, colour=RED, width=9)
-        line(445, 120, 445, 236, colour=RED, width=9)
     elif name == 'restart':
         draw.arc(box(356, 88, 244, 244), -52, 270, WHITE, 11*S)
         line(416, 50, 479, 88, 416, 126, colour=RED, width=11)
@@ -206,7 +201,7 @@ def shrink(picture):
 
 
 NAMES = ('cluster off profile turn-box card-off card-bottom card-top card-carplay example logs '
-         'phone-patch phone-unpatch day night auto same-view zoom phone-card restart '
+         'phone-patch phone-unpatch day night auto same-view restart '
          'speed speed-screen speed-phone car').split()
 
 # Supersample the strokes. A small palette keeps the shipped PNGs compact.

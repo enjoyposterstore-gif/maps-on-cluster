@@ -11,8 +11,15 @@ What is different from the original:
   centre screen or drawn by Apple Maps, with a setting for each.
 - **Your car's picture** in the middle of the cluster while no phone map is
   there.
-- **No map on the head-up display**, and no iDrive 8.
+- **Restart cluster map**, a button for when the map does not come up.
+- **The arrival time** on a 12-hour clock without AM/PM.
+- **CarPlay only:** no Android Auto, no map on the head-up display, no
+  iDrive 8.
+- **The check of CarPlay's program** runs once, not at every start.
 - **Cluster renderer** is the original's 0.10.0, unchanged.
+
+Every change, the original's updates and what was taken from them:
+[FORK.md](FORK.md) (in Russian).
 
 The first commit here is the original's tree at `ecc91f4`, so
 `git diff <first commit>` shows every change. Its GitHub Actions are left out.
@@ -22,8 +29,8 @@ programs in the head unit's memory. Use it at your own risk.
 
 ## Maps on cluster
 
-Shows your phone's navigation map on the instrument cluster: CarPlay (Waze,
-Apple Maps or Google Maps) or Android Auto (Google Maps).
+Shows your iPhone's navigation map on the instrument cluster: Waze, Apple
+Maps or Google Maps through CarPlay.
 
 ![The map on the cluster](docs/hud/cluster-map.jpg)
 
@@ -41,15 +48,15 @@ Settings, what to do if the map doesn't show, and how to send logs:
 | Path | |
 |---|---|
 | [`native/cluster-render`](native/cluster-render) | the cluster renderer: one service that draws every app's layers on the instrument cluster and the HUD, on iDrive 7 and iDrive 8 |
-| [`native/waze-on-cluster`](native/waze-on-cluster) | the CarPlay map (Waze, Apple Maps or Google Maps), or Android Auto's, on the instrument cluster, drawn through cluster-render |
+| [`native/waze-on-cluster`](native/waze-on-cluster) | the CarPlay map (Waze, Apple Maps or Google Maps) on the instrument cluster, drawn through cluster-render |
 | [`apps/robertn_waze_cluster`](apps/robertn_waze_cluster) | the iDrive app for it: where the map shows, the patches' status and buttons, Logs |
 | [`release`](release) | builds and publishes the Store catalog |
 | `tools` | `oap_pack.js`, `oap_link.js`: pack the app |
 
 Installing the app installs what it requires first: `mgu-deploy` from
 mgu-store, then `cluster-render` and `waze-on-cluster` from here. The
-`waze-on-cluster` install hook writes the CarPlay patch, and the Android Auto
-patch on a car that supports it; one head-unit start activates them. The
+`waze-on-cluster` install hook writes the CarPlay patch; one head-unit start
+activates it. The
 Store removes them in the reverse order: the app, then the tool, then the
 renderer.
 

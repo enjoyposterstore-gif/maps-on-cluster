@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.12.0
+
+**Restart cluster map** starts the map again when it does not come up: first
+the map's services, then CarPlay if your phone is connected and still sends
+no map. If neither helps, the page offers to restart the head unit.
+
+Android Auto is gone from the app. This fork is for CarPlay.
+
+The turn card's arrival time is on a 12-hour clock without AM/PM.
+
 ## 0.11.0
 
 A fork for a 3 Series (G20) with iDrive 7 and no head-up display.

@@ -19,6 +19,8 @@ const logger = logging.getSDKLogger();
 const STATE_NAME = 'ST_OnlineApps_WazeCluster';
 const STATUS_NAME = 'wocStatus';
 const MAP_NAME = 'wocMap';
+const MAP_RESTART_NAME = 'wocMapRestart';
+const MAP_RESTART_STATUS_NAME = 'wocMapRestartStatus';
 const ENABLE_NAME = 'wocEnable';
 const DISABLE_NAME = 'wocDisable';
 const RESTART_NAME = 'wocRestart';
@@ -29,11 +31,6 @@ const CP_COLOURS_NAME = 'wocCpColours';
 const CP_SAME_VIEW_NAME = 'wocCpSameView';
 const CP_SAME_VIEW_OFF_NAME = 'wocCpSameViewOff';
 const LAYOUTS_PENDING_NAME = 'wocLayoutsPending';
-const AA_STATUS_NAME = 'wocAaStatus';
-const AA_ENABLE_NAME = 'wocAaEnable';
-const AA_DISABLE_NAME = 'wocAaDisable';
-const AA_ZOOM_NAME = 'wocAaZoom';
-const AA_CARD_NAME = 'wocAaCard';
 const GUIDE_NAME = 'wocGuide';
 const TURN_CARD_NAME = 'wocTurnCard';
 const CP_TURN_CARD_NAME = 'wocTurnCardCp';
@@ -167,8 +164,8 @@ class WazeClusterApp extends OnlineApp {
         if (!this._state || !this._logsState) {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
-        const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, LAYOUTS_PENDING_NAME, AA_STATUS_NAME,
-            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
+        const names = [STATUS_NAME, MAP_NAME, MAP_RESTART_NAME, MAP_RESTART_STATUS_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, LAYOUTS_PENDING_NAME,
+            CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, SPEED_NAME, SPEED_STATUS_NAME, CAR_NAME,
             CAPTURE_NAME, CAPTURE_STATUS, LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL, PREVIEW_NAME, CP_TURN_CARD_NAME]
             .concat(LOGS_ROW_NAMES);
@@ -179,18 +176,12 @@ class WazeClusterApp extends OnlineApp {
         }
         this._bind(ENABLE_NAME, () => this._control.enableMap());
         this._bind(DISABLE_NAME, () => this._control.disableMap());
-        this._bind(AA_ENABLE_NAME, () => this._control.enableAa());
-        this._bind(AA_DISABLE_NAME, () => this._control.disableAa());
-        this._bind(AA_CARD_NAME, () => {
-            /* as for the turn box: patchd's answer decides the tick */
-            delete this._written[`selected:${AA_CARD_NAME}`];
-            this._control.toggleCard();
-        });
         this._bind(CP_SAME_VIEW_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${CP_SAME_VIEW_NAME}`];
             this._control.toggleSameView();
         });
+        this._bind(MAP_RESTART_NAME, () => this._control.restartMap());
         this._bind(RESTART_NAME, () => this._control.requestRestart());
         this._bind(GUIDE_NAME, () => {
             /* the HMI ticks or unticks the box itself; the render's answer
@@ -221,16 +212,6 @@ class WazeClusterApp extends OnlineApp {
                 set(values[ev && ev.row]);
                 this._render();
             })));
-        /* the SDK writes a slider's new step after telling it: the step it
-         * shows is written again after that */
-        this._components[AA_ZOOM_NAME].on('changed', (step) => {
-            if (step !== this._written[`cell:${AA_ZOOM_NAME}:0:Value`]) {
-                logger.info(`SLIDER ${AA_ZOOM_NAME} ${step}`);
-                delete this._written[`cell:${AA_ZOOM_NAME}:0:Value`];
-                this._control.setZoomStep(step);
-                setImmediate(() => this._render());
-            }
-        });
         this._bind(CAPTURE_NAME, () => this._control.capture());
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
@@ -475,15 +456,13 @@ class WazeClusterApp extends OnlineApp {
     }
 
     /* Writes a cell unless it already holds that value: a cell of the
-     * component's (row null) or of its row. The slider's value goes through
-     * the slider's own setStepValue, which keeps its step in step with it. */
+     * component's (row null) or of its row. */
     _writeCell(name, cell, value, type, row) {
         const key = `cell:${name}:${row == null ? '' : `${row}:`}${cell}`;
         if (this._written[key] !== value) {
             this._written[key] = value;
             const comp = this._components[name];
-            Promise.resolve(cell === 'Value' && comp.setStepValue ? comp.setStepValue(value)
-                : row == null ? comp.setValue(cell, value, type) : comp.setValue(row, cell, value, type))
+            Promise.resolve(row == null ? comp.setValue(cell, value, type) : comp.setValue(row, cell, value, type))
                 .catch((err) => logger.warn(`${name} ${cell} failed: ${err && err.message}`));
         }
     }
@@ -523,7 +502,7 @@ class WazeClusterApp extends OnlineApp {
     }
 
     /* Enables a component unless it already holds that state (the
-     * value list and the slider have no setEnabled, only the property). */
+     * value list has no setEnabled, only the property). */
     _setEnabled(name, enabled) {
         const key = `enabled:${name}`;
         if (this._written[key] !== enabled) {
@@ -560,23 +539,14 @@ class WazeClusterApp extends OnlineApp {
             return;
         }
         const c = this._control;
-        [[ENABLE_NAME, t('Patch')], [DISABLE_NAME, t('Remove patch')], [AA_ENABLE_NAME, t('Patch')], [AA_DISABLE_NAME, t('Remove patch')],
+        [[ENABLE_NAME, t('Patch')], [DISABLE_NAME, t('Remove patch')], [MAP_RESTART_NAME, t('Restart cluster map')],
             [HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         this._write(MAP_NAME, c.mapText());
-        this._write(AA_STATUS_NAME, c.aaStatusText());
-        /* the zoom slider: a step for each of patchd's densities, empty
-         * while there is no density */
-        const zoomSteps = c.zoomSteps();
-        if (zoomSteps !== null) {
-            this._writeCell(AA_ZOOM_NAME, 'MaxValue', zoomSteps, 'SInt', 0);
-            this._writeCell(AA_ZOOM_NAME, 'NumberOfSteps', zoomSteps, 'SInt', 0);
-        }
-        this._writeCell(AA_ZOOM_NAME, 'TextDescription', c.zoomText(), 'Text', 0);
-        this._writeCell(AA_ZOOM_NAME, 'Value', c.zoomStep() === null ? 0 : c.zoomStep(), 'SInt', 0);
-        this._write(AA_CARD_NAME, c.cardText());
-        this._setSelected(AA_CARD_NAME, c.cardHidden());
+        const mapRestart = c.mapRestartText();
+        this._write(MAP_RESTART_STATUS_NAME, mapRestart);
+        this._setVisibleComp(MAP_RESTART_STATUS_NAME, mapRestart !== '');
         this._writeValueList(CP_COLOURS_NAME, t('Cluster map colours'));
         this._write(CP_SAME_VIEW_NAME, c.sameViewText());
         this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
@@ -586,9 +556,7 @@ class WazeClusterApp extends OnlineApp {
         this._write(CAPTURE_NAME, c.captureButtonText());
         this._write(CAPTURE_STATUS, c.captureText());
         [[ENABLE_NAME, c.canEnable()], [DISABLE_NAME, c.canDisable()],
-            [AA_ENABLE_NAME, c.canEnableAa()], [AA_DISABLE_NAME, c.canDisableAa()],
-            [AA_ZOOM_NAME, c.canZoom()],
-            [AA_CARD_NAME, c.canToggleCard()], [CP_COLOURS_NAME, c.canSetCarplayView()],
+            [MAP_RESTART_NAME, c.canRestartMap()], [CP_COLOURS_NAME, c.canSetCarplayView()],
             [CP_SAME_VIEW_NAME, c.canSetCarplayView()], [CAPTURE_NAME, c.canCapture()], [RESTART_NAME, c.canRestart()]]
             .forEach(([name, enabled]) => this._setEnabled(name, enabled));
         const restartText = c.restartText();
@@ -640,7 +608,7 @@ class WazeClusterApp extends OnlineApp {
         if (name === CAR_NAME && c.carPictureFailed()) {
             return HINTS.carPicture;
         }
-        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME, SPEED_NAME, CAR_NAME].includes(name) && c.clusterOn() === false) {
+        if ([MAP_RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME, SPEED_NAME, CAR_NAME].includes(name) && c.clusterOn() === false) {
             return HINTS.cluster;
         }
         if (name === TURN_CARD_SHOW_NAME && c.turnCard() === 'off') {
@@ -649,8 +617,11 @@ class WazeClusterApp extends OnlineApp {
         if ((name === CP_COLOURS_NAME || name === CP_SAME_VIEW_NAME) && !c.canSetCarplayView()) {
             return HINTS.carplay;
         }
-        if ((name === AA_ZOOM_NAME || name === AA_CARD_NAME) && !c.busy() && !c.aaSettingsAvailable()) {
-            return c.canEnableAa() ? HINTS.aaPatch : HINTS.aaStatus;
+        if (name === MAP_RESTART_NAME && !c.mapPatched()) {
+            return HINTS.mapPatch;
+        }
+        if (name === RESTART_NAME && c.mapNeedsHeadUnit()) {
+            return HINTS.mapHeadUnit;
         }
         return null;
     }

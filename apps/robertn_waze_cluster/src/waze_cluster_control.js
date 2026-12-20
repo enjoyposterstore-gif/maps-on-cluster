@@ -39,10 +39,10 @@
  *     app    -> daemon  {"cmd":"status"}
  *                       {"cmd":"apply","panel":"high","mode":"avb"}
  *                       {"cmd":"revert"}
- *                       {"cmd":"aa-apply"} | {"cmd":"aa-revert"}
- *                       {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
- *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or
- *                        Android Auto's, with a normal head-unit restart
+ *                       {"cmd":"map-restart"}  the map on the cluster started
+ *                        again: its services, then CarPlay if it sends no map
+ *                       {"cmd":"reboot"}  a normal head-unit restart: activates a
+ *                        deferred change, or after a map-restart that did not help
  *                       {"cmd":"carplay-view","colours":"auto"|"day"|"night"} |
  *                       {"cmd":"carplay-view","same_view":0|1}
  *                        the colours of CarPlay's cluster map (auto: the car's
@@ -51,7 +51,7 @@
  *                        phone's next connection
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
  *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe",
- *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi"}
+ *                        "carplay","reason","pending","conflict","recovered","busy","restart","map_restart","wifi"}
  *                       res "WxH" and safe "WxH+X+Y": the advertised size and
  *                       its safe area, safe null while it is the default the
  *                       daemon plans for that build (a daemon before the safe
@@ -61,17 +61,12 @@
  *                       pending "apply" | "revert": which change waits for it
  *                       conflict: why the install left carplay as it was
  *                       recovered: boot recovery removed the patch (after that
- *                        many failed head-unit starts); also in aa
- *                       aa: Android Auto's patch, {"state":"original"|"patched"|
- *                        "unknown"|"absent"|"busy"|"error","reason","conflict",
- *                        "recovered","recoveredWhy" ("crash": removed after the
- *                        patched aapd crashed; else after failed head-unit starts),
- *                        "pending","aapd","dpi","diskCard","runDpi","runCard","density",
- *                        "card","densities":[min,max,step],"changeAt","error"}
- *                        (dpi and diskCard on disk; runDpi and runCard what runs
- *                        while a change is pending; changeAt: when a density or
- *                        card change is taken again; error: the last change failed)
- *                       busy: "carplay" | "aa" | "restart" while an operation runs
+ *                        many failed head-unit starts)
+ *                       busy: "carplay" | "map" | "restart" while an operation runs
+ *                       map_restart: {"state":"idle"|"running"|"done","step":"map"|
+ *                        "carplay","result":"shown"|"held"|"no-phone"|"head-unit"}
+ *                        (head-unit stays until the next press, the others are told
+ *                        for a minute; absent from a daemon before it)
  *                       restart: {"state":"idle"|"restarting"|"failed","code",
  *                        "possibleAt"} (code refused | stayed | error; possibleAt:
  *                        when the restart limit takes a request again)
@@ -90,14 +85,14 @@
  *                        waits for the next phone connection (absent from a
  *                        daemon before it)
  *                       {"ev":"reboot-reply","ok":true|false,"reason"}
+ *                       {"ev":"map-restart-reply","ok":true|false,"reason"}
  *                       {"ev":"carplay-view-reply","ok":true|false,"carplay_view","reason"}
  *                       {"ev":"refused","cmd","reason"}  a command not taken
  *                       {"ev":"capture","capture":{"state","error"}}
  *                       {"ev":"log"}  ignored here
  *
- *   Pending markers (PENDING_PATH for CarPlay, AA_PENDING_PATH for Android
- *     Auto; world-readable JSON {"action":"apply"|"revert","boot"}) written with
- *     the change, so a patch the install wrote is shown before the next
+ *   Pending marker (PENDING_PATH, world-readable JSON
+ *     {"action":"apply"|"revert","boot"}) written with the change, so a patch the install wrote is shown before the next
  *     head-unit start starts the daemon. One with an earlier boot's id is
  *     done; one without a boot id (an older patchd's) counts.
  *
@@ -122,12 +117,8 @@ const { t } = require('./i18n.js');
 const RENDER_PATH = '/dev/shm/waze-on-cluster/ctl.sock';
 const PATCH_PATH = '/dev/shm/waze-on-cluster/patch.sock';
 const PENDING_PATH = '/dev/shm/waze-on-cluster/activation-pending';
-const AA_PENDING_PATH = '/dev/shm/waze-on-cluster/aa-pending';
 const BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id';
 const RETRY_MS = 1000;
-/* How long the Zoom slider rests after a turn before its density goes to
- * patchd: a turn of several steps sends one. */
-const ZOOM_SETTLE_MS = 500;
 /* The last choice is present only while CarPlay can show its full page. */
 const TURN_CARD_MODES = ['off', 'bottom', 'top', 'phone'];
 /* The colours of CarPlay's cluster map (Auto, Light, Dark), the choices in their order on the page. */
@@ -135,6 +126,16 @@ const MAP_COLOURS = ['auto', 'day', 'night'];
 const TURN_CARD_EXAMPLE_MS = 10000;
 /* Why a restart failed, by patchd's code (English keys of src/i18n.js). */
 const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed on', error: 'command failed' };
+
+/* What the map's restart does, by patchd's step, and what came of it, by its
+ * result (English keys of src/i18n.js). */
+const MAP_RESTART_STEPS = { map: 'Restarting the map…', carplay: 'Reconnecting CarPlay…' };
+const MAP_RESTART_RESULTS = {
+    shown: 'The map is back',
+    held: 'The map runs, but the cluster shows something else',
+    'no-phone': 'Done — connect your phone',
+    'head-unit': 'Did not help — restart the head unit'
+};
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
 const SIZE = '1088x480';
@@ -303,60 +304,50 @@ class LineSocket extends EventEmitter {
     }
 }
 
-/* patchd 0.8.0's Android Auto status for a command it turned away: busy or
- * an error, with the refusal's reason. */
-function olderAaRefusal(msg) {
-    const aa = msg.aa;
-    return !!aa && (aa.state === 'busy' || aa.state === 'error') &&
-        /^(changed moments ago|another operation|a restart is in progress|patchd is stopping|density must|card must)/.test(aa.reason || '');
-}
-
 /* A head unit that refuses every part of the tool (patchd's head-unit
  * conflict): not supported whatever is on disk, and no Patch button. */
 function headUnitRefused(conflict) {
     return /^not supported on this car \(head unit:/.test(conflict || '');
 }
 
-/* A conflict no Patch can get past: a head unit that refuses our parts or
- * has no Android Auto, a cluster coding the patch is not made for (or one
+/* A conflict no Patch can get past: a head unit that refuses our parts, a
+ * cluster coding the patch is not made for (or one
  * that streams the map itself, built in), a build whose edit sites the
  * patcher cannot find or verify. It is shown whatever the section's state,
  * and Patch is not offered. */
 function unsupported(conflict) {
-    return headUnitRefused(conflict) || /^(no Android Auto|not supported on this cluster|built in on this cluster|not patchable)/.test(conflict || '') ||
+    return headUnitRefused(conflict) || /^(not supported on this cluster|built in on this cluster|not patchable)/.test(conflict || '') ||
         /no cluster display is coded/.test(conflict || '');
 }
 
-/* A conflict of the patch in memory that Patch plans again past (patchd
- * aaRetryable): a plan the patcher no longer reads as patched, or one the
+/* A conflict of the patch in memory that Patch plans again past: a plan the patcher no longer reads as patched, or one the
  * library refused for the running process. */
 function retryable(conflict) {
     return /^(not applied in memory|in-memory plan unusable)/.test(conflict || '');
 }
 
-/* A patch state the conflict keeps from being applied, in the words both
- * sections use; product names the section ('CarPlay', 'Android Auto').
- * patchd's reason itself goes to its log, never on screen. */
-function conflictText(conflict, product) {
-    return headUnitRefused(conflict) || /^no Android Auto/.test(conflict) ? t('Not supported on this head unit')
+/* A patch state the conflict keeps from being applied. patchd's reason
+ * itself goes to its log, never on screen. */
+function conflictText(conflict) {
+    return headUnitRefused(conflict) ? t('Not supported on this head unit')
         : /no cluster display is coded/.test(conflict) ? t('Not supported — no cluster display')
         : /^not supported on this cluster/.test(conflict) ? t('Not supported — this cluster')
         : /^built in on this cluster/.test(conflict) ? t('Built in')
-        : /^not patchable/.test(conflict) ? (product === 'CarPlay' ? t('Not supported — this CarPlay version') : t('Not supported — this Android Auto version'))
+        : /^not patchable/.test(conflict) ? t('Not supported — this CarPlay version')
         : /unreadable/.test(conflict) ? t('Unavailable')
         : retryable(conflict) ? t('Failed — press Patch to try again')
         : t('Changed by another tool');
 }
 
-/* A change that failed: the conflict that refused it in the words both
- * sections use, else that it failed, and Patch where the section offers it. */
-function failedText(st, product, canPatch) {
+/* A change that failed: the conflict that refused it in its own words, else
+ * that it failed, and Patch where it is offered. */
+function failedText(st, canPatch) {
     const why = st.error || st.reason;
     if (st.conflict && why && why.indexOf(st.conflict) >= 0) {
-        return conflictText(st.conflict, product);
+        return conflictText(st.conflict);
     }
     if (why && /^(not supported|not patchable|built in)/.test(why)) {
-        return conflictText(why, product);
+        return conflictText(why);
     }
     return canPatch ? t('Failed — press Patch to try again') : t('Failed');
 }
@@ -378,28 +369,21 @@ function renderShows(rs, s) {
     return rs.cluster === s.cluster;
 }
 
-/* After a zoom or turn-card value that waits for the next head-unit start. */
-function afterRestart(waits) {
-    return waits ? ` ${t('(after restart)')}` : '';
-}
-
 /* After a CarPlay setting that waits for the phone's next connection. */
 function fromNextConnection(waits) {
     return waits ? ` ${t('(from next connection)')}` : '';
 }
 
 class WazeClusterControl extends EventEmitter {
-    /* options: renderPath, patchPath, pendingPath, aaPendingPath, bootIdPath,
-     * retryMs, zoomSettleMs, log ({info, warn}). Emits 'change' whenever a status text or
-     * a can*() flag may have changed. */
+    /* options: renderPath, patchPath, pendingPath, bootIdPath, retryMs,
+     * log ({info, warn}). Emits 'change' whenever a status text or a can*()
+     * flag may have changed. */
     constructor(options) {
         super();
         const o = options || {};
         this._log = o.log || { info() {}, warn() {} };
         this._pendingPath = o.pendingPath || PENDING_PATH;
-        this._aaPendingPath = o.aaPendingPath || AA_PENDING_PATH;
         this._bootIdPath = o.bootIdPath || BOOT_ID_PATH;
-        this._zoomSettleMs = o.zoomSettleMs != null ? o.zoomSettleMs : ZOOM_SETTLE_MS;
         this._lastPatchCmd = 'apply';
         this._restartRequested = false;   /* a restart was asked for; waiting for the unit to go down */
         this._wakeTimer = null;
@@ -569,11 +553,11 @@ class WazeClusterControl extends EventEmitter {
         return this.patch.connected();
     }
 
-    /* True while patchd runs an operation, CarPlay's, Android Auto's or a
-     * restart, or a restart was asked for: no other is taken. */
+    /* True while patchd runs an operation, CarPlay's, the map's restart or
+     * the head unit's, or one of the two was asked for: no other is taken. */
     busy() {
         const ps = this.patchStatus;
-        return this._restartRequested || !!(ps && (ps.busy || ps.state === 'busy' || (ps.aa && ps.aa.state === 'busy') ||
+        return this._restartRequested || this._mapRestartAsked || !!(ps && (ps.busy || ps.state === 'busy' ||
             (ps.restart && ps.restart.state === 'restarting')));
     }
 
@@ -740,7 +724,7 @@ class WazeClusterControl extends EventEmitter {
         return t('Status: {0}', this._carplayState());
     }
 
-    /* CarPlay's patch, in the words both sections use. */
+    /* CarPlay's patch, in words. */
     _carplayState() {
         const p = this.patch.link;
         if (p === 'down') {
@@ -748,7 +732,7 @@ class WazeClusterControl extends EventEmitter {
         }
         const pending = this.pending(), ps = this.patchStatus;
         if (pending === 'apply' && ps && unsupported(ps.conflict)) {
-            return conflictText(ps.conflict, 'CarPlay');
+            return conflictText(ps.conflict);
         }
         if (pending) {
             return pending === 'revert' ? t('Removed after restart') : t('Patched after restart');
@@ -760,13 +744,13 @@ class WazeClusterControl extends EventEmitter {
             return this._lastPatchCmd === 'revert' ? t('Removing patch…') : t('Patching…');
         }
         if (ps.state === 'error') {
-            return unsupported(ps.conflict) ? conflictText(ps.conflict, 'CarPlay') : failedText(ps, 'CarPlay', this.canEnable());
+            return unsupported(ps.conflict) ? conflictText(ps.conflict) : failedText(ps, this.canEnable());
         }
         if (ps.recovered && ps.state !== 'patched' && !unsupported(ps.conflict)) {
             return t('Removed — head unit kept restarting');
         }
         if (ps.conflict && (ps.state !== 'patched' || unsupported(ps.conflict))) {
-            return conflictText(ps.conflict, 'CarPlay');
+            return conflictText(ps.conflict);
         }
         if (ps.state === 'patched') {
             return this._outdated(ps) ? t('Update needed') : t('Patched');
@@ -776,20 +760,19 @@ class WazeClusterControl extends EventEmitter {
         return ps.state === 'original' ? (ps.removed === 'user' ? t('Removed') : t('Not patched')) : t('Partly patched');
     }
 
-    /* The cluster map row: the shared render's map, while CarPlay's patch
-     * is in effect (on disk with nothing pending) or the running aapd runs
-     * Android Auto's, as the last status outside a change said (a running
-     * or failed change keeps it). */
+    /* The cluster map row: the render's map, while CarPlay's patch is in
+     * effect (on disk with nothing pending), as the last status outside a
+     * change said (a running or failed change keeps it). */
     mapText() {
         return t('Cluster map: {0}', this._mapState());
     }
 
     _mapState() {
-        if ((!this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
+        if (!this._inEffect || this.clusterOn() === false) {
             return t('Off');
         }
         if (this.render.link !== 'up') {
-            return t('Unavailable');
+            return this._mapRestart().state === 'running' ? t('Starting…') : t('Unavailable');
         }
         const rs = this.renderStatus;
         if (rs && rs.bmw_route) {
@@ -974,193 +957,49 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
-    /* ---- Android Auto ---- */
-    aa() {
+    /* ---- the map started again ---- */
+    /* patchd's map_restart while connected; idle without one. */
+    _mapRestart() {
         const ps = this.patchStatus;
-        return this.connectedPatch() && ps && ps.aa ? ps.aa : null;
+        return (this.connectedPatch() && ps && ps.map_restart) || { state: 'idle' };
     }
 
-    _aaIdle() {
-        const aa = this.aa();
-        return !!aa && !this.busy() && !aa.pending;
+    /* Whether CarPlay's patch, which draws the map, is in effect. */
+    mapPatched() {
+        return this._inEffect;
     }
 
-    /* Nothing runs: a change may start, also while another one waits for
-     * the next head-unit start (patchd then plans or turns off again, and
-     * that start applies the last one). */
-    _aaFree() {
-        return !!this.aa() && !this.busy();
+    /* While the map should show: its patch in effect, the cluster its place.
+     * A render that does not answer is the very case it is for. A patchd
+     * before it has no map_restart. */
+    canRestartMap() {
+        return this.connectedPatch() && !this.busy() && this._inEffect && this.clusterOn() !== false &&
+            !!(this.patchStatus && this.patchStatus.map_restart);
     }
 
-    // A pending apply allows both settings before the first restart.
-    // A pending removal disables them even while the map is still running.
-    aaSettingsAvailable() {
-        const aa = this.aa();
-        return !!aa && !aa.conflict && (aa.pending ? aa.pending === 'apply' : aa.state === 'patched');
-    }
-
-    /* A density or card change is refused until aa.changeAt. */
-    _aaSpaced() {
-        const aa = this.aa();
-        return !!aa && aa.changeAt > Date.now();
-    }
-
-    _aaBlocked() {
-        const aa = this.aa();
-        return !!aa && !!aa.conflict;
-    }
-
-    /* Patch: also over a Remove patch that waits for the next start. */
-    canEnableAa() {
-        const aa = this.aa();
-        return this._aaFree() && (!this._aaBlocked() || retryable(aa.conflict)) && aa.pending !== 'apply' && ['original', 'unknown', 'error'].includes(aa.state);
-    }
-
-    canDisableAa() {
-        const aa = this.aa();
-        if (!aa || this.busy()) {
-            return false;
-        }
-        return aa.removable !== undefined ? aa.removable : this._aaIdle() && ['patched', 'unknown', 'error'].includes(aa.state);
-    }
-
-    /* patchd's densities, [lowest, highest, step]; null without them. */
-    _densities() {
-        const aa = this.aa(), d = aa && aa.densities;
-        return Array.isArray(d) && d.length === 3 && d[2] > 0 && d[1] > d[0] ? d : null;
-    }
-
-    /* The Zoom slider: a step for each density patchd takes, the lowest
-     * (more map) at 0; changed while the patch is planned and its density
-     * is one of them. */
-    canZoom() {
-        const aa = this.aa(), d = this._densities();
-        return this._aaFree() && !this._aaSpaced() && this.aaSettingsAvailable() && !!d &&
-            aa.dpi != null && aa.dpi >= d[0] && aa.dpi <= d[1];
-    }
-
-    /* The slider's highest step; null without patchd's densities. */
-    zoomSteps() {
-        const d = this._densities();
-        return d ? Math.round((d[1] - d[0]) / d[2]) : null;
-    }
-
-    /* The density shown: the one a turn asked for until patchd has answered,
-     * else the one on disk; null without Android Auto's patch. */
-    _zoomDpi() {
-        const aa = this.aa();
-        return !aa ? null : this._zoomAsked != null ? this._zoomAsked : aa.dpi != null ? aa.dpi : null;
-    }
-
-    /* The slider's step for the density shown; null while there is none. */
-    zoomStep() {
-        const d = this._densities(), dpi = this._zoomDpi();
-        return d && dpi != null ? Math.max(0, Math.min(this.zoomSteps(), Math.round((dpi - d[0]) / d[2]))) : null;
-    }
-
-    /* The slider turned to a step: shown at once, sent to patchd once it
-     * has rested ZOOM_SETTLE_MS; patchd's answer, or its refusal, then
-     * decides what shows. */
-    setZoomStep(step) {
-        const d = this._densities();
-        if (!Number.isInteger(step) || !this.canZoom() || this._zoomSent || step < 0 || step > this.zoomSteps() || step === this.zoomStep()) {
-            return;
-        }
-        this._zoomAsked = d[0] + step * d[2];
-        clearTimeout(this._zoomTimer);
-        this._zoomTimer = setTimeout(() => this._sendZoom(), this._zoomSettleMs);
-        this.emit('change');
-    }
-
-    _sendZoom() {
-        this._zoomTimer = null;
-        if (this.canZoom() && this._zoomAsked !== this.aa().dpi) {
-            this._zoomSent = true;
-            this.patch.send({ cmd: 'aa-density', value: this._zoomAsked });
-        } else {
-            this._zoomAsked = null;
-        }
-        this.emit('change');
-    }
-
-    canToggleCard() {
-        const aa = this.aa();
-        return this._aaFree() && !this._aaSpaced() && this.aaSettingsAvailable() && !!aa.diskCard;
-    }
-
-    /* The density shown, marked when the one aapd runs until the next
-     * head-unit start differs; none without Android Auto's patch. */
-    zoomText() {
-        const aa = this.aa(), dpi = this._zoomDpi();
-        if (dpi == null) {
-            return t('Zoom: {0}', '—');
-        }
-        return t('Zoom: {0}', t('{0} dpi', dpi)) + afterRestart(dpi !== (aa.pending === 'apply' ? aa.runDpi : aa.dpi));
-    }
-
-    cardText() {
-        const aa = this.aa();
-        return t("Hide phone's turn card") + afterRestart(aa && aa.diskCard && aa.pending === 'apply' && aa.runCard !== aa.diskCard);
-    }
-
-    /* The turn card checkbox's tick: the card a change asked for while it
-     * runs (the HMI ticks the box itself on a press), else the one on disk. */
-    cardHidden() {
-        const aa = this.aa();
-        return this._cardAsked ? this._cardAsked === 'hidden' : !!aa && aa.diskCard === 'hidden';
-    }
-
-    enableAa() {
-        if (this.canEnableAa()) {
-            this.patch.send({ cmd: 'aa-apply' });
+    /* patchd starts the map's services again, then CarPlay if it sends no map. */
+    restartMap() {
+        if (this.canRestartMap()) {
+            this._mapRestartAsked = true;
+            this.patch.send({ cmd: 'map-restart' });
+            this.emit('change');
         }
     }
 
-    disableAa() {
-        if (this.canDisableAa()) {
-            this.patch.send({ cmd: 'aa-revert' });
-        }
+    /* Nothing short of a head-unit restart brought the map back. */
+    mapNeedsHeadUnit() {
+        const r = this._mapRestart();
+        return r.state === 'done' && r.result === 'head-unit';
     }
 
-    toggleCard() {
-        if (this.canToggleCard()) {
-            this._cardAsked = this.aa().diskCard === 'hidden' ? 'shown' : 'hidden';
-            this.patch.send({ cmd: 'aa-card', value: this._cardAsked });
-        }
-    }
-
-    aaStatusText() {
-        return t('Status: {0}', this._aaState());
-    }
-
-    /* Android Auto's patch, in the words both sections use. */
-    _aaState() {
-        const aa = this.aa();
-        if (!aa) {
-            if (this.patch.link === 'down') {
-                return t('Connecting…');
-            }
-            const marker = this.connectedPatch() ? null : this._marker(this._aaPendingPath);
-            return marker === 'apply' ? t('Patched after restart') : marker === 'revert' ? t('Removed after restart') : t('Unavailable');
-        }
-        if (aa.state === 'busy') {
-            return aa.reason === 'reverting' ? t('Removing patch…') : t('Patching…');
-        }
-        if (aa.state === 'error' || aa.error) {
-            return unsupported(aa.conflict) ? conflictText(aa.conflict, 'Android Auto') : failedText(aa, 'Android Auto', this.canEnableAa());
-        }
-        if (aa.pending && !(aa.pending === 'apply' && unsupported(aa.conflict))) {
-            return aa.pending === 'revert' ? t('Removed after restart') : t('Patched after restart');
-        }
-        if (aa.recovered && aa.state !== 'patched' && !unsupported(aa.conflict)) {
-            return aa.recoveredWhy === 'crash' ? t('Removed — Android Auto crashed') : t('Removed — head unit kept restarting');
-        }
-        /* A conflict patchd refuses changes for is named also while patched,
-         * since it greys Zoom and the turn card. */
-        if (aa.state === 'absent' || (aa.conflict && (aa.state !== 'patched' || this._aaBlocked()))) {
-            return conflictText(aa.conflict || 'no Android Auto', 'Android Auto');
-        }
-        return aa.state === 'patched' ? t('Patched') : aa.state === 'original' ? (aa.removed === 'user' ? t('Removed') : t('Not patched')) : t('Partly patched');
+    /* Its own row: the step it is at, then what came of it; empty when there
+     * is nothing to say. */
+    mapRestartText() {
+        const r = this._mapRestart();
+        const word = this._mapRestartAsked ? MAP_RESTART_STEPS.map
+            : r.state === 'running' ? MAP_RESTART_STEPS[r.step] || MAP_RESTART_STEPS.map
+            : r.state === 'done' ? MAP_RESTART_RESULTS[r.result] : null;
+        return word ? t('Map restart: {0}', t(word)) : '';
     }
 
     /* ---- CarPlay's Wi-Fi band ---- */
@@ -1191,12 +1030,12 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* ---- restart ---- */
-    /* True while the daemon reports a written change, CarPlay's or Android
-     * Auto's, that takes effect only at the next head-unit start. On a unit
-     * where the service restarts at once this never holds. */
+    /* True while the daemon reports a written change that takes effect only
+     * at the next head-unit start (on a unit where the service restarts at
+     * once this never holds), or the map's restart did not help. */
     restartNeeded() {
         const ps = this.patchStatus;
-        return !!(ps && (ps.carplay === 'deferred' || (ps.aa && (ps.aa.aapd === 'deferred' || ps.aa.pending))));
+        return !!(ps && ps.carplay === 'deferred') || this.mapNeedsHeadUnit();
     }
 
     restartRequested() {
@@ -1210,7 +1049,7 @@ class WazeClusterControl extends EventEmitter {
         return ms > 0 ? Math.ceil(ms / 60000) : 0;
     }
 
-    /* Restart head unit is taken: a change waits, nothing runs, the limit allows it. */
+    /* Restart head unit is taken: restartNeeded, nothing runs, the limit allows it. */
     canRestart() {
         return this.connectedPatch() && this.restartNeeded() && !this.busy() && !this._restartWaitMin();
     }
@@ -1291,13 +1130,12 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
-    /* A change once a time a status named has passed: the zoom spacing's
-     * end, or the next minute of the restart limit. */
+    /* A change at the next minute of the restart limit a status named. */
     _wake() {
         clearTimeout(this._wakeTimer);
         const ps = this.patchStatus;
         const now = Date.now();
-        const at = [ps && ps.aa && ps.aa.changeAt, ps && ps.restart && ps.restart.possibleAt]
+        const at = [ps && ps.restart && ps.restart.possibleAt]
             .filter((t) => t > now)
             .map((t) => (t - now > 60000 ? now + ((t - now) % 60000 || 60000) : t));
         if (at.length) {
@@ -1310,17 +1148,12 @@ class WazeClusterControl extends EventEmitter {
 
     /* patchd 0.8.0, which has no busy, restart or refused: its bare busy
      * status while a restart runs or a command is turned away, and its error
-     * status for a failed restart, are the restart's state, not CarPlay's;
-     * an Android Auto command it turns away (as busy or error) leaves
-     * Android Auto's state as it was. */
+     * status for a failed restart, are the restart's state, not CarPlay's. */
     _fromOlder(msg, prev) {
         if (msg.restart || !prev) {
             return msg;
         }
-        if (prev.aa && olderAaRefusal(msg)) {
-            return Object.assign({}, msg, { aa: prev.aa });
-        }
-        if (msg.state === 'busy' && !msg.aa && /restart|another operation|stopping/.test(msg.reason || '')) {
+        if (msg.state === 'busy' && /restart|another operation|stopping/.test(msg.reason || '')) {
             return /restarting the head unit/.test(msg.reason) ? Object.assign({}, prev, { restart: { state: 'restarting' } }) : prev;
         }
         if (msg.state === 'error' && /^reboot failed/.test(msg.reason || '')) {
@@ -1336,54 +1169,25 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
-    /* No status from patchd: no patch known in effect, no turn card asked for. */
+    /* No status from patchd: no patch known in effect, nothing asked for. */
     _forget() {
         this.ownSettings = null;    /* unknown */
         this._inFlight = 0;         /* map settings sent and not yet answered */
         this.patchStatus = null;     /* the patch daemon's last status while connected */
-        this._inEffect = { carplay: false, androidAuto: false };
-        this._cardAsked = null;      /* the turn card an aa-card change asked for, while it runs */
-        this._clearZoomAsked();
+        this._inEffect = false;      /* CarPlay's patch is in effect */
+        this._mapRestartAsked = false;   /* a map-restart sent and not yet answered */
         this._coloursAsked = null;   /* the map colours a carplay-view change asked for, while it runs */
         this._sameViewAsked = null;  /* the same view a carplay-view change asked for, while it runs */
         this._viewInFlight = 0;      /* carplay-view changes sent and not yet answered */
     }
 
-    /* From a status outside a change (neither busy nor an error): which
-     * patch is in effect. While an Android Auto change waits for the next
-     * head-unit start, what the running aapd runs (runDpi: null for none);
-     * a patchd that does not say leaves it as it was. */
+    /* From a status outside a change (neither busy nor an error): whether
+     * the patch is in effect. */
     _noteInEffect() {
         const ps = this.patchStatus;
         if (ps.state !== 'busy' && ps.state !== 'error' && ps.busy !== 'carplay') {
-            this._inEffect.carplay = ps.state === 'patched' && !this.pending();
+            this._inEffect = ps.state === 'patched' && !this.pending();
         }
-        const aa = ps.aa;
-        if (aa && aa.state !== 'busy' && aa.state !== 'error') {
-            this._inEffect.androidAuto = !aa.pending ? aa.state === 'patched'
-                : aa.runDpi !== undefined ? aa.runDpi !== null : this._inEffect.androidAuto;
-        }
-    }
-
-    /* The asked turn card and the sent density go when their change ends: a
-     * status of Android Auto that is not busy (the ones on disk then show,
-     * after a failure too), or patchd 0.8.0's turn-away. */
-    _noteAaAsked(msg) {
-        if (msg.aa && (msg.aa.state !== 'busy' || olderAaRefusal(msg))) {
-            this._cardAsked = null;
-            if (this._zoomSent) {
-                this._clearZoomAsked();
-            }
-        }
-    }
-
-    /* The density a turn of the slider asked for, the wait before it is
-     * sent, and whether it was. */
-    _clearZoomAsked() {
-        clearTimeout(this._zoomTimer);
-        this._zoomTimer = null;
-        this._zoomAsked = null;
-        this._zoomSent = false;
     }
 
     _onRender(msg) {
@@ -1411,12 +1215,11 @@ class WazeClusterControl extends EventEmitter {
             this.emit('change');
         } else if (msg.ev === 'status') {
             this.noteOwnSettings(msg);
-            /* A map-only event (no aa) keeps the last Android Auto status. */
-            const prev = this.patchStatus;
-            const status = this._fromOlder(msg, prev);
-            this.patchStatus = !status.aa && prev && prev.aa ? Object.assign({}, status, { aa: prev.aa }) : status;
+            this.patchStatus = this._fromOlder(msg, this.patchStatus);
             this._noteInEffect();
-            this._noteAaAsked(msg);
+            if (msg.busy === 'map') {
+                this._mapRestartAsked = false;
+            }
             this._wake();
             this.emit('change');
         } else if (msg.ev === 'cluster-reply') {
@@ -1456,21 +1259,21 @@ class WazeClusterControl extends EventEmitter {
                 this._restartRequested = false;
             }
             this.emit('change');
-        } else if (msg.ev === 'refused') {
-            this._log.info(`patchd refused ${msg.cmd}: ${msg.reason}`);
-            if (msg.cmd === 'aa-card') {
-                this._cardAsked = null;
-                this.emit('change');
-            } else if (msg.cmd === 'aa-density') {
-                this._clearZoomAsked();
+        } else if (msg.ev === 'map-restart-reply') {
+            /* a taken one is in the status that follows */
+            if (!msg.ok) {
+                this._log.info(`patchd did not restart the map: ${msg.reason || 'refused'}`);
+                this._mapRestartAsked = false;
                 this.emit('change');
             }
+        } else if (msg.ev === 'refused') {
+            this._log.info(`patchd refused ${msg.cmd}: ${msg.reason}`);
         }
     }
 }
 
 module.exports = {
     WazeClusterControl, LineSocket,
-    RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, RESTART_FAILED, SHOWN_ON, SPEED_MODES, MAP_COLOURS, TURN_CARD_MODES, renderCommands
+    RENDER_PATH, PATCH_PATH, PENDING_PATH, BOOT_ID_PATH,
+    SIZE, RESTART_FAILED, MAP_RESTART_STEPS, MAP_RESTART_RESULTS, SHOWN_ON, SPEED_MODES, MAP_COLOURS, TURN_CARD_MODES, renderCommands
 };

@@ -21,6 +21,7 @@ const MAIN = {
             { label: 'Off', image: 'off', text: 'Return the cluster to BMW. You can bring the phone map back without patching again.' }
         ]
     },
+    wocMapRestart: { image: 'restart', text: 'If the map does not appear, start it again. If that is not enough, your phone reconnects.' },
     wocProfile: { image: 'profile', text: 'Save whether the map shows on the cluster separately for this driver.' },
     wocGuide: { image: 'turn-box', text: "Hide BMW's turn box over the map. The app's turn card stays available." },
     wocTurnCard: TURN_CARD,
@@ -53,10 +54,6 @@ const MAIN = {
         ]
     },
     wocCpSameView: { image: 'same-view', text: 'Match Apple Maps to the centre screen when your iPhone next connects.' },
-    wocAaEnable: { image: 'phone-patch', text: 'Enable the Android Auto map. Set zoom and turn card preferences before restarting iDrive.' },
-    wocAaDisable: { image: 'phone-unpatch', text: 'The Android Auto map stays off after updates until you choose Patch again.' },
-    wocAaZoom: { image: 'zoom', text: 'Move left for more map or right for larger text. Restart iDrive to apply the change.' },
-    wocAaCard: { image: 'phone-card', text: 'Hide the Google Maps card to avoid duplicate directions. Restart iDrive to apply the change.' },
     wocRestart: { image: 'restart', text: 'Apply all pending changes. Your phone will disconnect while iDrive restarts.' }
 };
 
@@ -74,8 +71,8 @@ const HINTS = {
     example: 'Choose a position under Turn card before showing an example.',
     carplay: 'Check the CarPlay status above. These map settings need a supported patch.',
     carPicture: "The car's picture can't be read. Install Maps on cluster again in the Store.",
-    aaPatch: 'Choose Patch under Android Auto first. You can then adjust zoom and the turn card.',
-    aaStatus: 'These settings need a compatible Android Auto patch. Check the status above.'
+    mapPatch: 'The map is not patched into CarPlay yet. Check the CarPlay status below.',
+    mapHeadUnit: 'The map did not start again. Your phone will disconnect while iDrive restarts.'
 };
 
 module.exports = { MAIN, LOGS, HINTS };

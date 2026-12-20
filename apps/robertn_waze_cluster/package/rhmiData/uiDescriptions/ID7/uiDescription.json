@@ -175,6 +175,50 @@
             }
           ]
         },
+        "45": {
+          "type": "button",
+          "name": "wocMapRestart",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Restart cluster map",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "46": {
+          "type": "label",
+          "name": "wocMapRestartStatus",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "35": {
           "type": "checkBox",
           "name": "wocGuide",
@@ -786,175 +830,6 @@
               "Text": {
                 "value": "",
                 "type": "Text"
-              }
-            }
-          ]
-        },
-        "73": {
-          "type": "separator",
-          "name": "wocSepAa",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {}
-          ]
-        },
-        "91": {
-          "type": "label",
-          "name": "wocHeadAa",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Android Auto",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "22": {
-          "type": "label",
-          "name": "wocAaStatus",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Status: Connecting…",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "23": {
-          "type": "button",
-          "name": "wocAaEnable",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Patch",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "24": {
-          "type": "button",
-          "name": "wocAaDisable",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Remove patch",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "28": {
-          "type": "slider",
-          "name": "wocAaZoom",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "TextDescription": {
-                "value": "Zoom: —",
-                "type": "Text"
-              },
-              "TextDescriptionVisible": {
-                "value": true,
-                "type": "Bool"
-              },
-              "MiddleIndicatorVisible": {
-                "value": false,
-                "type": "Bool"
-              },
-              "MinValue": {
-                "value": 0,
-                "type": "SInt"
-              },
-              "MaxValue": {
-                "value": 25,
-                "type": "SInt"
-              },
-              "NumberOfSteps": {
-                "value": 25,
-                "type": "SInt"
-              }
-            }
-          ]
-        },
-        "27": {
-          "type": "checkBox",
-          "name": "wocAaCard",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Hide phone's turn card",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": false,
-                "type": "Bool"
               }
             }
           ]

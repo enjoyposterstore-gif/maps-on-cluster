@@ -1,16 +1,18 @@
 # waze-on-cluster
 
 The part of [Maps on cluster](../../apps/robertn_waze_cluster) that runs in
-the background: it puts the CarPlay or Android Auto map on the instrument
-cluster of a BMW with iDrive 7, with a speed limit sign over it, and the
+the background: it puts the CarPlay map on the instrument cluster of a BMW with iDrive 7, with a speed limit sign over it, and the
 car's picture while no phone map is there.
 
 This is a fork of
 [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps)
 for a 3 Series (G20) without a head-up display. The service puts the map
-on the cluster only and refuses iDrive 8. The patches (`patch/`,
-`preload/`) keep the original's code for iDrive 8, and patchd still keeps
-the HUD settings of earlier versions, which nothing here reads.
+on the cluster only, for CarPlay only, and refuses iDrive 8. The sources
+keep the original's code for iDrive 8 and for Android Auto, so its updates
+merge; `component.json` ships none of Android Auto's parts, and patchd still
+keeps the HUD settings of earlier versions, which nothing here reads.
+**What follows about Android Auto (aapd) describes the original.** The
+fork's changes: [FORK.md](../../FORK.md) (in Russian).
 
 You don't install or use it on its own. The Store installs it with the
 **Maps on cluster** app, and you control it from that app. Settings, what to
@@ -123,14 +125,24 @@ trial).
 
 To break a loop by hand: keep the phone from connecting (unplug it, or turn
 off its Wi-Fi and Bluetooth), then over SSH run
-`sh /var/opt/waze-on-cluster/current/woc-patch.sh off` (CarPlay: its next
-start runs stock) or `... woc-patch.sh aa-revert` (Android Auto), and restart
-the head unit.
+`sh /var/opt/waze-on-cluster/current/woc-patch.sh off` (its next start runs
+stock), and restart the head unit.
 
-**Android Auto.** **Zoom out** and **Zoom in** change the density the phone
-is told (150-400 dpi, 180 by default; lower shows more map with smaller
-text), and **Hide phone's turn card** crops Google Maps' turn card off the
-top of the map. Each takes effect when aapd next starts.
+**Restart cluster map** (`map-restart`, `patch/map_restart.js`), for a map
+that did not come up: `cluster-render` and `waze-on-cluster` are restarted;
+without a picture within 15 s, and with a CarPlay session up, CarPlay is
+restarted the way a patch activates, only where that cannot restart the head
+unit; without a picture a minute later the app offers **Restart head unit**.
+A service recmgr did not load an entry for this boot is left alone, and
+nothing touches the instrument cluster itself. Each press logs an `INCIDENT`
+line, so the journal around it is kept for Save logs.
+
+**The check of CarPlay's program** (`patch/carplay_check.js`). Finding the
+patch's sites reads the whole program, about 200 MB of memory and seconds of
+CPU. The answer is kept in `/var/opt/waze-on-cluster/carplay-check.json`
+until carplay, the plan, the coding or the tool's version changes. The Patch
+button and the install always run the check, and `libwocpatch.so` compares
+the bytes at each site before it writes there.
 
 **When the map shows.** The map comes up in the cluster's central map slot
 at the stream's first non-blank picture and stays while the phone's
@@ -250,10 +262,8 @@ Auto's), and while it does the card keeps an instruction with no distance
 (the way out) through those spells and one with a distance for 2.5 s
 (`src/guided_card.h`).
 
-The arrival time at the right of the card follows iDrive's clock format
-(`2:01 PM` or `14:01`), even during navigation. The card reads the time
-unit from Vehicle's statusNewCurrentUnitsStatusExt (SOME/IP 0xB510, event
-0x802E) and uses 24-hour time until it receives a valid setting. The time
+The arrival time at the right of the card is on a 12-hour clock without
+AM/PM (`2:01`), whatever iDrive's clock format; the original follows it. The time
 left (`12 min`, `1 h 05`) goes below the arrival time, or beside it on the
 compact card when there is room for the road.
 
@@ -834,13 +844,11 @@ for reading the patches' state and undoing them without the app:
 
 | Command | |
 |---|---|
-| `status`, `aa-status` | what is on disk |
+| `status` | what is on disk |
 | `probe` | where the edit sites are in a carplay binary and whether it is patchable, without writing |
-| `aa-probe [<file>]` | the same for aapd (`/usr/bin/aapd` by default) |
 | `verify` | whether carplay's patch is complete |
-| `off`, `aa-off` | turns carplay's or Android Auto's patch in memory off: the next start runs stock |
+| `off` | turns carplay's patch in memory off: the next start runs stock |
 | `revert [--force]` | restores the original carplay where an earlier release patched the file; `--force` over another build (a firmware update) |
-| `aa-revert [--force]` | restores the original aapd and aapd.conf where an earlier release patched them |
 
 It remounts `/` read-write only for the write.
 
@@ -853,7 +861,7 @@ make test-rollback                # just the rollback scenarios
 make test-history                 # fresh host tests including the historical matrix
 make test-preload                 # libwocpatch.so against a test program, with the unit's toolchain in Docker
 make test-x86                     # the C++ tests with the unit's toolchain in Docker (SSE2 paths)
-make target                       # build/target/waze-on-cluster and woc-aa-relays in Docker, imports checked
+make target                       # build/target/waze-on-cluster in Docker, imports checked
 make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemon in Docker
 make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```

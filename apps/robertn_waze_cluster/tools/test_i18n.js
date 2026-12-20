@@ -49,7 +49,7 @@ const literal = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[,)]/g;
 // t() given an element of a list: the list's words are keys
 const DYNAMIC = {
     'robertn_waze_cluster.js': ['t(choice.label)', 't(text)', 't(text)'],
-    'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
+    'waze_cluster_control.js': ['t(word)', 't(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)']
 };
 const MODULES = JSON.parse(fs.readFileSync(path.join(HERE, 'mgu-app.json'), 'utf8')).modules
@@ -64,7 +64,9 @@ MODULES.forEach((m) => {
     const other = (s.match(/\bt\((?!\s*['"])[^)]*\)/g) || []);
     eq(other, DYNAMIC[name] || [], `${name}: every t() of a word not written out is a known list's`);
 });
-Object.values(require(path.join(SRC, 'waze_cluster_control.js')).RESTART_FAILED).forEach((w) => used.add(w));
+const control = require(path.join(SRC, 'waze_cluster_control.js'));
+const MAP_RESTART = Object.values(control.MAP_RESTART_STEPS).concat(Object.values(control.MAP_RESTART_RESULTS));
+Object.values(control.RESTART_FAILED).concat(MAP_RESTART).forEach((w) => used.add(w));
 Object.values(require(path.join(SRC, 'logs_control.js')).ERRORS).forEach((w) => used.add(w));
 Object.values(locales.RHMI_TEXTS).forEach((w) => used.add(w));
 ok(used.size > 40, `the app's words (${used.size})`);
@@ -103,8 +105,9 @@ const generated = locales.texts();
 // this fork's own words, so far in Russian only
 const NEW_WORDS = new Set(['Speed limit sign', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps', 'Speed limit: {0}',
     '{0} mph, read from the centre screen', '{0} mph, drawn by the phone', 'Waiting for the map', 'No sign found',
-    'Show my car when there is no map', HINTS.cluster, HINTS.carPicture, MAIN.wocShowOn.text, MAIN.wocShowOn.choices[1].text,
-    MAIN.wocProfile.text, MAIN.wocSpeed.text, MAIN.wocCar.text].concat(MAIN.wocSpeed.choices.map((c) => c.text)));
+    'Show my car when there is no map', 'Restart cluster map', 'Map restart: {0}', MAIN.wocMapRestart.text, HINTS.mapPatch, HINTS.mapHeadUnit,
+    HINTS.cluster, HINTS.carPicture, MAIN.wocShowOn.text, MAIN.wocShowOn.choices[1].text,
+    MAIN.wocProfile.text, MAIN.wocSpeed.text, MAIN.wocCar.text].concat(MAIN.wocSpeed.choices.map((c) => c.text), MAP_RESTART));
 NEW_WORDS.forEach((w) => ok(used.has(w), `"${w}" is shown`));
 const untranslated = [];
 all.forEach((l) => {

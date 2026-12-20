@@ -13,6 +13,10 @@ verifies and reverts them in the file, as earlier releases did and
 `woc-patch.sh` does from a shell. `patchd.js` runs it for the app and
 the install hooks.
 
+This fork ships no Android Auto patch: what follows about aapd, its relays
+and the `aa-` commands describes the original, whose sources stay here so its
+updates merge ([FORK.md](../../../FORK.md), in Russian).
+
 ## Supported head units
 
 Every head-unit variant is supported: HIGH, MID and HIGH F. The tool
@@ -1003,8 +1007,8 @@ Otherwise a change is deferred:
 A change that puts back the bytes CarPlay is running moves the kept link
 back to `<target>`; nothing is pending.
 
-**`reboot`.** `patchd` takes `{"cmd":"reboot"}` only while a change,
-CarPlay's or Android Auto's, is pending and no other operation runs, one
+**`reboot`.** `patchd` takes `{"cmd":"reboot"}` only while a change is
+pending or a `map-restart` did not help, and no other operation runs, one
 request at a time, and at most once every 10 minutes. The time of each
 request is written to `/var/opt/waze-on-cluster/reboots.json` before the
 command runs, so a restarted `patchd` keeps the limit; a reboot command that
@@ -1020,13 +1024,24 @@ time; a unit that stayed up keeps it. Every status carries `restart`:
 possibleAt}`, `possibleAt` while the limit holds; a failed restart changes
 no patch state.
 
-**Busy and refusals.** Every status carries `busy` (`carplay`, `aa`,
+**`map-restart`** (`map_restart.js`) starts the map on the cluster again,
+from the least disturbing step on: `cluster-render.service` and
+`waze-on-cluster.service` together, up to 15 s for a picture; then, with a
+CarPlay session up and no map arriving, CarPlay as above (SIGKILL and start,
+only where nothing blocks it), up to a minute. It answers with
+`map-restart-reply`, and every status carries `map_restart`:
+`{state: idle|running|done, step: map|carplay, result}`. `result` is
+`shown`; `held`, the map runs and the cluster shows something else;
+`no-phone`, no CarPlay session to draw from; or `head-unit`, none of it
+helped or it may not be done here, and `reboot` is then taken. `head-unit`
+stays until the next press, the others for a minute. A service recmgr did not
+load an entry for this boot is never stopped: its stop restarts the head
+unit.
+
+**Busy and refusals.** Every status carries `busy` (`carplay`, `map`,
 `restart` or null) while an operation runs. A command `patchd` does not
-take (another operation runs, the 10 s spacing between density and card
-changes, a value off the steps) gets `{"ev":"refused","cmd","reason"}`, to
-its asker only, and changes no state; while the spacing holds, `aa.changeAt`
-says when a change is taken again. `aa.error` holds why the last Android
-Auto change failed, until one succeeds.
+take while another operation runs gets `{"ev":"refused","cmd","reason"}`,
+to its asker only, and changes no state.
 
 ### The `.woc-running` link
 

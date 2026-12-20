@@ -2,15 +2,14 @@
 
 Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7, with a speed limit sign over it, and your car's picture while no
-phone map is there. This fork has no map on the head-up display and does
-not support iDrive 8; for either, use
-[the original](https://github.com/robertnisipeanu/idrive-apps).
+phone map is there. It works with CarPlay: Waze, Apple Maps, Google Maps or
+Yandex Maps. This fork has no Android Auto, no map on the head-up display
+and no iDrive 8; for any of these, use
+[the original](https://github.com/robertnisipeanu/idrive-apps). What changed
+and when: [FORK.md](../../FORK.md) (in Russian).
 
-- **CarPlay:** Waze, Apple Maps, Google Maps or Yandex Maps.
-- **Android Auto** on iDrive 7 supports Google Maps.
-
-Whether your car and its software are supported can differ for CarPlay and
-Android Auto. The app's **Status** for each tells you.
+The app's **Status** tells you whether your car and its software are
+supported.
 
 ![The map on the cluster](../../docs/hud/cluster-map.jpg)
 
@@ -33,9 +32,8 @@ installed it, so the original has to go first. Do this parked.
 
 ## What happens automatically on iDrive 7
 
-- Installing the app turns the map on for CarPlay and for Android Auto,
-  each where your car supports it. You don't need to press anything.
-- If a **Status** isn't `Patched` after the restart, see
+- Installing the app turns the map on. You don't need to press anything.
+- If **Status** isn't `Patched` after the restart, see
   [If the map doesn't show](#if-the-map-doesnt-show).
 - Updates keep it on.
 - The map shows whenever your phone sends it. The app doesn't need to be
@@ -45,16 +43,12 @@ installed it, so the original has to go first. Do this parked.
 
 No. Leave them alone unless something is wrong.
 
-- Press **Patch** when that phone type's **Status** says `Not patched`,
-  `Removed`, `Update needed`, `Removed — head unit kept restarting` or
-  `Removed — Android Auto crashed`. For any other Status, see
-  [If the map doesn't show](#if-the-map-doesnt-show).
-- **Remove patch** turns the map off for that phone type. Use it only if
-  you want the map off, or to troubleshoot. It stays off, also after
-  updates, until you press **Patch**.
-- CarPlay and Android Auto are separate. If you only use CarPlay, leave
-  Android Auto's buttons alone, and the other way round. Neither one
-  affects the other.
+- Press **Patch** when **Status** says `Not patched`, `Removed`,
+  `Update needed` or `Removed — head unit kept restarting`. For any other
+  Status, see [If the map doesn't show](#if-the-map-doesnt-show).
+- **Remove patch** turns the map off. Use it only if you want the map off, or
+  to troubleshoot. It stays off, also after updates, until you press
+  **Patch**.
 
 ## Settings
 
@@ -77,20 +71,25 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   moment after a driver change and while this checkbox's change is saved,
   and if the driver profile can't be read, it stays greyed and the page
   says `Driver profile can't be read`.
+- **Restart cluster map:** for when the map does not come up. It starts
+  the map's services again, and CarPlay too if your phone is connected and
+  still sends no map; your phone then reconnects. The line under it says
+  what it is doing and what came of it. If nothing helped, **Restart head
+  unit** shows at the bottom of the page. It is grey while the map is off
+  or not patched.
 - **Map layouts: Applies at next phone connection:** an app you installed
   brought a map layout of its own; reconnect your phone to use it.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
   the cluster is hidden while the map shows.
 - **Turn card** puts the next manoeuvre, arrival time and time left **At
   the top** (the CarPlay default) or **Below the arrow**. The arrival time
-  follows iDrive's 12-hour or 24-hour clock. Choose **Off** to hide this
-  card. Android Auto draws its own, so ours shows over it only once you
-  choose a place.
+  is on a 12-hour clock without AM/PM (`2:01`). Choose **Off** to hide this
+  card.
 - On supported CarPlay setups, **From map app (CarPlay)** gives the phone
   a wider area and lets the app draw its own directions. Each app decides
   what to show. The card can cover more of the map, Waze may omit it and
   Yandex may put the arrow to the left. Pick any of the other three choices
-  to return to the centred layout. The Android Auto setting is preserved.
+  to return to the centred layout.
 - **Show an example** previews our card on the cluster for 10 seconds.
   This button is hidden when the map app draws the card.
 - While our turn card is on and the navigation guides with the map on the
@@ -119,28 +118,23 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   BMW's own map and route come back while BMW's navigation guides.
 - **Logs:** opens the Logs page (see below).
 
-**CarPlay** and **Android Auto**
+**CarPlay**
 
-- **Status:** whether the map is on for that phone type.
+- **Status:** whether the map is on.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
-- **Cluster map colours** (CarPlay only): **Dark** (the default) keeps the
+- **Cluster map colours:** **Dark** (the default) keeps the
   cluster map dark, as BMW has it; **Light** keeps it light; **Auto**
   follows the car's day and night.
-- **Same Apple Maps view on both screens** (CarPlay only): the cluster
+- **Same Apple Maps view on both screens:** the cluster
   shows Apple Maps as the head unit's screen does. It takes effect when the
   iPhone next connects; until then the row says **(from next connection)**.
   If CarPlay keeps disconnecting with it, it turns itself off and says so
   under the row.
-- **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
-- **Zoom** (Android Auto only): a slider; to the left shows more map, to
-  the right bigger text.
-- **Hide phone's turn card** (Android Auto only): hides Google Maps' own
-  turn card at the top of the map.
+- **CarPlay Wi-Fi:** the Wi-Fi band your iPhone uses.
 
-**Restart head unit** shows when a change needs a restart. Press it to
-apply the change. Android Auto's changes all wait for it: set what you
-want first, then restart once.
+**Restart head unit** shows when a change needs a restart, or when
+**Restart cluster map** did not help.
 
 ## If the map doesn't show
 
@@ -150,20 +144,20 @@ want first, then restart once.
 | `Status: Update needed` | Press **Patch**. |
 | `Status: Patched after restart` or `Removed after restart` | Restart the head unit. If **Restart head unit** shows on the app's page, press it. |
 | `Status: Removed — head unit kept restarting` | The patch was removed because the head unit kept restarting. Press **Patch** to try again. If it happens again, [report it](#logs-and-reporting-a-problem). |
-| `Status: Removed — Android Auto crashed` | The patch was removed because Android Auto crashed with it. Press **Patch** to try again. If it happens again, [report it](#logs-and-reporting-a-problem). |
 | `Status: Removed` | You removed the patch. Press **Patch** to apply it again. |
 | `Status: Not supported on this head unit` | Your head unit doesn't support the map. |
 | `Status: Not supported — no cluster display` | Your car is coded without a cluster display. |
-| `Status: Built in` | Your car's cluster shows the CarPlay or Android Auto map by itself. Nothing to patch. |
+| `Status: Built in` | Your car's cluster shows the CarPlay map by itself. Nothing to patch. |
 | `Status: Not supported — this cluster` | The map is made for another cluster than your car's. |
-| `Status: Not supported — this CarPlay version` or `this Android Auto version` | The map can't be added to your car's version of CarPlay or Android Auto. A car software update may change that. [Report it](#logs-and-reporting-a-problem) with your logs. |
+| `Status: Not supported — this CarPlay version` | The map can't be added to your car's version of CarPlay. A car software update may change that. [Report it](#logs-and-reporting-a-problem) with your logs. |
 | `Status: Unavailable` | If it stays once the head unit has fully started, [report it](#logs-and-reporting-a-problem). |
 | `Status: Failed — press Patch to try again` | Press **Patch**. If it fails again, [report it](#logs-and-reporting-a-problem). |
 | `Status: Failed`, `Partly patched` or `Changed by another tool` | [Report it](#logs-and-reporting-a-problem). |
-| `Cluster map: Off` | Check **Show on**: **Off** keeps the map off the cluster. Check that CarPlay's or Android Auto's Status is `Patched`. |
+| `Cluster map: Off` | Check **Show on**: **Off** keeps the map off the cluster. Check that Status is `Patched`. |
 | `Cluster map: Waiting for the phone` | Connect your phone. |
 | `Cluster map: Waiting for the phone's map` | Start navigation on your phone. |
 | `Cluster map: Frozen` or `Stream lost` | Reconnect your phone: unplug it, or turn its Wi-Fi off and on. This can happen after you change the cluster's Central display area. |
+| The map sometimes doesn't come up, with your phone connected and navigating | Press **Restart cluster map**. Then [save the logs](#logs-and-reporting-a-problem): the press keeps what led to it. |
 | The map never shows on the cluster | Set **Instrument cluster > Central display area** to **Map view**. With Route preview or Assisted Driving View the cluster's own content takes the centre. |
 | `Cluster map: Error` or `Unavailable` | [Report it](#logs-and-reporting-a-problem). |
 | `Speed limit: No sign found` | Open the map on the centre screen. The sign shows only where the map app knows the limit and draws a US sign with the words SPEED LIMIT. |
@@ -192,8 +186,7 @@ stops by itself after 5 minutes.
 ## Remove
 
 In the Store, remove the **Maps on cluster** app, then the **Maps on
-cluster** tool. The original CarPlay and Android Auto come back at the next
-head-unit restart.
+cluster** tool. The original CarPlay comes back at the next head-unit restart.
 
 ## For developers
 
