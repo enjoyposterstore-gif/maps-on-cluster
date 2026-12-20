@@ -1,5 +1,11 @@
 # Releases
 
+**This fork** publishes with `release/fork.js`, not with what follows (the
+original's, which needs its GitHub Actions): it packs HEAD with the programs
+built by `make target` and the original's unchanged Rust daemons and
+renderer, and writes the catalog for the repository's release `catalog`.
+The versions are set by hand, above the original's.
+
 `release.js` builds the repository's components from HEAD and publishes
 them with the catalog the [mgu Store](https://github.com/robertnisipeanu/mgu-store)
 reads (its `docs/PUBLISHING.md`, "2. Catalog"): each tool with a
