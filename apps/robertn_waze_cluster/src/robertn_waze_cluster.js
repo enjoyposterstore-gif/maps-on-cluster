@@ -91,7 +91,9 @@ class WazeClusterApp extends OnlineApp {
         this._components = {};
         this._actionById = {};
         this._lastPress = {};
-        this._focus = { name: SHOW_ON_NAME };
+        /* Show on and Own settings for this driver are hidden rows (uiDescription): this fork
+         * shows the map on the cluster only, so there is nothing to choose. */
+        this._focus = { name: MAP_RESTART_NAME };
         this._logsFocus = CAPTURE_NAME;
         this._written = {};
         this._visible = false;

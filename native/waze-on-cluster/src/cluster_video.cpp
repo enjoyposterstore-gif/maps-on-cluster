@@ -16,6 +16,8 @@ namespace woc {
 
 const unsigned ClusterVideo::kW;
 const unsigned ClusterVideo::kH;
+const unsigned ClusterVideo::kPicW;
+const unsigned ClusterVideo::kPicH;
 const int64_t ClusterVideo::kRepeatMs;
 
 VideoRect fit_video(unsigned sw, unsigned sh, unsigned W, unsigned H)
@@ -201,8 +203,8 @@ void ClusterVideo::want(bool on)
 
 void ClusterVideo::picture(const uint8_t *i420, unsigned w, unsigned h)
 {
-    atlas_.resize((size_t)kW * kH * 3 / 2);
-    i420_to_atlas(i420, w, h, kW, kH, fit_video(w, h, kW, kH), atlas_.data());
+    atlas_.resize((size_t)kPicW * kPicH * 3 / 2);
+    i420_to_atlas(i420, w, h, kPicW, kPicH, fit_video(w, h, kPicW, kPicH), atlas_.data());
     fresh_ = true;
 }
 
@@ -219,8 +221,8 @@ void ClusterVideo::make()
     lo.w = kW;
     lo.h = kH;
     cr::VideoOptions vo;
-    vo.w = kW;
-    vo.h = kH;
+    vo.w = kPicW;
+    vo.h = kPicH;
     vo.fps = 30;
     layer_ = client_->video(lo, vo);
     log_info("video: on the cluster");

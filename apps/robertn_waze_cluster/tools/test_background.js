@@ -108,6 +108,8 @@ async function main() {
         console.log('ok   no screen: the car\'s position sent to the map service');
         skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 2 });
         skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 });
+        skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 2 });
+        skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 });
         await until('the video asked for', () => render.count('video') >= 1);
         assert.deepStrictEqual(render.received.find((m) => m.cmd === 'video'), { cmd: 'video', on: '1', parked: '1' });
         gear.set({ statusActualStageDrive: 'D' });
@@ -117,9 +119,11 @@ async function main() {
         await new Promise((r) => setTimeout(r, 900));
         skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 2 });
         skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 });
+        skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 2 });
+        skip.set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 });
         await new Promise((r) => setTimeout(r, 300));
         assert.strictEqual(render.count('video'), asked, 'the button does nothing while driving');
-        console.log('ok   no screen: the learned steering wheel button turns the video on in P; off the moment the car leaves P; nothing while driving');
+        console.log('ok   no screen: a double press of the learned steering wheel button turns the video on in P; off the moment the car leaves P; nothing while driving');
     } finally {
         await render.close();
         await patch.close();

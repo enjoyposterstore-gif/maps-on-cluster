@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.14.0
+
+The steering wheel button switches between the map and the video when
+pressed twice in a row. One press only does the button's own job.
+
+**Show on** and **Own settings for this driver** are off the page: this fork
+shows the map on the cluster only.
+
 ## 0.13.0
 
 **Speed limit sign** no longer needs the map on the centre screen. **From

@@ -165,21 +165,29 @@ test('learning ends by itself with nothing pressed, the earlier button kept', ()
     assert.deepStrictEqual(b.binding(), [{ key: SKIP, value: '2' }]);
 });
 
-test('the learned button fires once a press: not while held, not at its release, not twice within the gap', () => {
+test('the learned button fires at its second press within the double press window: not at one press, not while held, not at a slow second one', () => {
     const { b, seen } = buttons();
     b.setBinding([{ key: SKIP, value: '2' }]);
     b.feed(SKIP, '0', 0);
     b.feed(SKIP, '2', 1000);
-    assert.strictEqual(seen.press, 1);
     b.feed(SKIP, '2', 1100);
     b.feed(SKIP, '0', 1200);
-    assert.strictEqual(seen.press, 1);
-    b.feed(SKIP, '2', 1300);
-    assert.strictEqual(seen.press, 1, 'within the gap');
-    b.feed(SKIP, '0', 1400);
-    b.feed(SKIP, '2', 1000 + car.GAP_MS);
-    assert.strictEqual(seen.press, 2);
+    assert.strictEqual(seen.press, 0, 'one press does its own job only');
+    b.feed(SKIP, '2', 1000 + car.DOUBLE_MS + 1);
+    b.feed(SKIP, '0', 1900);
+    assert.strictEqual(seen.press, 0, 'too slow: a first press again');
+    b.feed(SKIP, '2', 2000);
+    assert.strictEqual(seen.press, 1, 'the second press in time');
+    b.feed(SKIP, '0', 2100);
+    b.feed(SKIP, '2', 2200);
+    assert.strictEqual(seen.press, 1, 'a third press is a first one');
+    b.feed(SKIP, '0', 2300);
+    b.feed(SKIP, '2', 2400);
+    assert.strictEqual(seen.press, 2, 'four presses: two double presses');
+    b.feed(SKIP, '0', 2500);
     b.feed(SKIP, '1', 9000);
+    b.feed(SKIP, '0', 9100);
+    b.feed(SKIP, '1', 9200);
     assert.strictEqual(seen.press, 2, 'the other way is another button');
 });
 
@@ -199,8 +207,11 @@ test('a pair fires only while both are down; the press that taught it does not f
     b.feed(KNURL, 'RAENDELRAD_NICHT_GEDRUECKT', 1250);
     b.feed(MENU, 'TASTER_GEDRUECKT', 5000);
     assert.strictEqual(seen.press, 0, 'one of the two');
-    b.feed(KNURL, 'RAENDELRAD_GEDRUECKT', 5200);
-    assert.strictEqual(seen.press, 1);
+    b.feed(KNURL, 'RAENDELRAD_GEDRUECKT', 5100);
+    assert.strictEqual(seen.press, 0, 'the pair once');
+    b.feed(KNURL, 'RAENDELRAD_NICHT_GEDRUECKT', 5200);
+    b.feed(KNURL, 'RAENDELRAD_GEDRUECKT', 5300);
+    assert.strictEqual(seen.press, 1, 'the pair twice');
 });
 
 test('a button in words', () => {
@@ -424,7 +435,7 @@ test('a second press turns the video off', async () => {
     assert.deepStrictEqual(w.sent, []);
 });
 
-test('the steering wheel button: learned from the page, kept in its file, toggles the video', async () => {
+test('the steering wheel button: learned from the page, kept in its file, its double press toggles the video', async () => {
     const w = world();
     w.c.start();
     await settle();
@@ -440,12 +451,20 @@ test('the steering wheel button: learned from the page, kept in its file, toggle
     const file = path.join(w.dir, 'data', 'video-button.json');
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).binding,
         [{ key: 'SteeringWheelPushButton.statusSearchSwitch1.operationPushButtonAudioAutomaticTuningSteeringWheel', value: '2' }]);
+    const skip = (v) => w.wheel('statusSearchSwitch1').set({ operationPushButtonAudioAutomaticTuningSteeringWheel: v });
     w.advance(2000);
-    w.wheel('statusSearchSwitch1').set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 2 });
-    assert.strictEqual(w.c.videoWanted(), true);
-    w.wheel('statusSearchSwitch1').set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 });
+    skip(2);
+    skip(0);
+    assert.strictEqual(w.c.videoWanted(), false, 'one press toggles nothing');
+    w.advance(200);
+    skip(2);
+    assert.strictEqual(w.c.videoWanted(), true, 'a double press');
+    skip(0);
     w.advance(2000);
-    w.wheel('statusSearchSwitch1').set({ operationPushButtonAudioAutomaticTuningSteeringWheel: 2 });
+    skip(2);
+    skip(0);
+    w.advance(200);
+    skip(2);
     assert.strictEqual(w.c.videoWanted(), false);
 });
 

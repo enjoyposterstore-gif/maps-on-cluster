@@ -60,7 +60,7 @@
           "name": "wocShowOn",
           "properties": {
             "Visible": {
-              "value": 1,
+              "value": 0,
               "type": "UInt"
             },
             "Focusable": {
@@ -110,7 +110,7 @@
           "name": "wocProfile",
           "properties": {
             "Visible": {
-              "value": 1,
+              "value": 0,
               "type": "UInt"
             },
             "Focusable": {

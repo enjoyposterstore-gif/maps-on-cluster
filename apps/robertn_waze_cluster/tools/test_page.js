@@ -268,7 +268,12 @@ async function main() {
         .map((m) => [components[m[1]].name, m[2]]));
     assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay'].map((n) => [focus[n], components[Object.keys(components)
         .find((id) => components[id].name === n)].properties.Focusable.value]), Array(2).fill(['0', 0]), 'the section headers take no focus');
-    assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
+    /* the fork shows the map on the cluster only: Show on and its per-driver copy are never on the page */
+    const shownAtStart = (name) => Object.values(components).find((d) => d.name === name).properties.Visible.value === 1;
+    assert.strictEqual(main.find(([, , name]) => focus[name] === '3' && shownAtStart(name))[2], 'wocMapRestart',
+        'the first row the controller stops on: Restart cluster map');
+    ['62', '63'].forEach((id) => assert(new RegExp(`<component id="${id}"[^>]*>\\s*<property id="2" value="0"/>`).test(XML),
+        `application.xml: ${components[id].name} hidden`));
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
     assert.deepStrictEqual([widgets.wocGuide, widgets.wocProfile], Array(2).fill('LT_CheckBox_2Row_1TextDyn'));
     assert.deepStrictEqual([widgets.wocCar, widgets.wocCpSameView], Array(2).fill('LT_CheckBox_3Row_1TextDyn'),
@@ -297,8 +302,8 @@ async function main() {
     assert(main.filter(([, type, name]) => type === 'label' && !/^wocHead|^(wocProfileStatus|wocRestartStatus|wocMapRestartStatus|wocWifi|wocWifiHint|wocTurnCardHint|wocCpSameViewOff|wocLayoutsPending)$/.test(name))
         .every(([, , , text]) => /^[A-Z][A-Za-z ]+: [A-Z\u2014]/.test(text)), 'info rows as Name: Value');
     const hidden = Object.values(components).filter((d) => d.properties && d.properties.Visible.value !== 1).map((d) => d.name);
-    assert.deepStrictEqual(hidden.sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocMapRestartStatus', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
-        'wocTurnCardCp', 'wocTurnCardHint', 'wocWifi', 'wocWifiHint']);
+    assert.deepStrictEqual(hidden.sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocMapRestartStatus', 'wocProfile', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
+        'wocShowOn', 'wocTurnCardCp', 'wocTurnCardHint', 'wocWifi', 'wocWifiHint']);
     assert(/<component id="34" type="button" widget="LT_Button_2Row_1TextDyn">\s*<property id="2" value="0"\/>/.test(XML), 'application.xml: the restart, hidden');
     ['29', '30', '46', '64', '94', '97', '98'].forEach((id) => assert(new RegExp(`<component id="${id}" type="label" widget="LT_Label_[23]Row_1TextDyn">\\s*<property id="2" value="0"\\/>\\s*` +
         '<property id="3" value="0"\\/>').test(XML), `application.xml: ${components[id].name}, hidden and unfocusable`));
@@ -356,7 +361,9 @@ async function main() {
             bundled.add(file);
         }
         await until('first selection', () => byName.wocShowOn.shown() === 'Show on: Cluster');
-        expectPreview(MAIN.wocShowOn.choices[0]);
+        expectPreview(MAIN.wocMapRestart);
+        /* the hidden rows' pictures stay in the package: the rows still exist */
+        ['cluster', 'profile'].forEach((n) => bundled.add(`preview-${n}.png`));
         const beforeBrowse = [render.received.length, patch.received.length];
         for (const [name, item] of Object.entries(MAIN)) {
             const row = byName[name];
@@ -731,10 +738,16 @@ async function main() {
         await sleep(900);
         carSkip(2);
         carSkip(0);
+        await sleep(100);
+        assert.strictEqual(video.text, 'Back to the map', 'one press turns nothing off');
+        carSkip(2);
+        carSkip(0);
         const lastSent = (m) => JSON.stringify(render.received.slice(-1)) === JSON.stringify([m]);
-        await until('the button turns it off', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+        await until('the button pressed twice turns it off', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             lastSent({ cmd: 'video', on: '0', parked: '1' }));
         await sleep(900);
+        carSkip(2);
+        carSkip(0);
         carSkip(2);
         carSkip(0);
         await until('and on again', () => video.text === 'Back to the map');
@@ -1035,8 +1048,9 @@ async function main() {
 
         assert.deepStrictEqual([...shownOrHidden].filter((n) => !n.startsWith('wocLogsRow')).sort(), ['wocCpSameViewOff', 'wocLayoutsPending', 'wocMapRestartStatus', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus',
             'wocTurnCard', 'wocTurnCardCp', 'wocTurnCardHint', 'wocTurnCardShow', 'wocWifi', 'wocWifiHint'], 'only the conditional rows are shown and hidden');
-        Object.values(components).filter((d) => !/^(wocRestart|wocMapRestartStatus|wocWifi|wocProfileStatus|wocTurnCard|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title' && d.type !== 'preview')
+        Object.values(components).filter((d) => !/^(wocRestart|wocMapRestartStatus|wocWifi|wocProfile|wocShowOn|wocTurnCard|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title' && d.type !== 'preview')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
+        ['wocShowOn', 'wocProfile'].forEach((n) => assert.notStrictEqual(byName[n].visible, true, `${n} never on the page`));
         ['wocEnable', 'wocDisable', 'wocMapRestart', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocSpeed',
             'wocCar', 'wocCpColours', 'wocCpSameView']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));

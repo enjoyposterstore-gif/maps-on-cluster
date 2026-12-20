@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.22.0
+
+YouTube's video on the cluster is smoother: its frames go to the cluster at
+544x240 and are stretched over the map's place there. The link to the
+cluster carries about 5500 KB a second, which was 7 frames of 1088x480 a
+second and is 28 of these.
+
 ## 0.21.0
 
 The speed limit sign without the centre screen (`speed_limit = map`, and in

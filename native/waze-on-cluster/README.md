@@ -368,8 +368,11 @@ middle of the cluster, in the map's place, while the car is in P
 screen, as `nobody` and readable by `nobody` only, and only while that page
 shows a video. `woc-video`, a process of its own
 (`waze-on-cluster-video.service`, as `nobody`), reads the newest frame, fits
-it into the map's 1088x480 with black bars and sends it to the cluster
-renderer as one more layer of `map`, over the phone's map. The sound is
+it into 544x240 with black bars and sends it to the cluster renderer as one
+more layer of `map`, stretched over the map's 1088x480, over the phone's
+map. The smaller frame is for the link to the cluster, which carries about
+5500 KB a second for every layer together: 28 of these frames a second, 7
+at the map's full size. The sound is
 YouTube's own.
 
 It shows nothing unless three things hold, each checked by another process:

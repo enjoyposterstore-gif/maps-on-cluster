@@ -19,12 +19,12 @@
                 <property id="3" value="0"/>
             </component>
             <component id="62" type="valueList" widget="LT_ValueList_Regular">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
                 <property id="4" value="70"/>
             </component>
             <component id="63" type="checkBox" widget="LT_CheckBox_2Row_1TextDyn">
-                <property id="2" value="1"/>
+                <property id="2" value="0"/>
                 <property id="3" value="3"/>
             </component>
             <component id="64" type="label" widget="LT_Label_2Row_1TextDyn">

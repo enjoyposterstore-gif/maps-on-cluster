@@ -49,7 +49,7 @@ const CATALOG = '/etc/oap/someip/someip-interfaces.json';
 const TICK_MS = 1000;
 const LEARN_MS = 15000;     /* the lesson ends by itself */
 const COMBO_MS = 700;       /* a second button counts as pressed together within this of the first */
-const GAP_MS = 800;         /* between two presses that count */
+const DOUBLE_MS = 600;      /* the button pressed twice within this is its double press: one press keeps its own job */
 const REFUSED_MS = 6000;    /* the page says why a press did nothing for this long */
 const GEAR_WAIT_MS = 20000; /* a wanted video waits this long for the car to say its gear */
 const STAND_MS = 600000;    /* a standing car's last position still counts for this long */
@@ -153,7 +153,8 @@ function describe(binding) {
 }
 
 /* Learns a button and tells its presses. feed(key, value, now) for every
- * signal; emits 'learned' (binding), 'learn-timeout' and 'press'. */
+ * signal; emits 'learned' (binding), 'learn-timeout' and 'press' (the
+ * learned button pressed twice in a row). */
 class Buttons extends EventEmitter {
     constructor() {
         super();
@@ -162,7 +163,7 @@ class Buttons extends EventEmitter {
         this._learn = null;     /* {rest, picked, until, comboUntil} */
         this._active = false;
         this._armed = true;     /* false until a just-learned button is let go */
-        this._fired = -Infinity;
+        this._first = -Infinity;   /* when the press a second one would make double began */
     }
 
     binding() {
@@ -206,9 +207,13 @@ class Buttons extends EventEmitter {
             return;
         }
         const active = this._isActive();
-        if (active && !this._active && this._armed && now - this._fired >= GAP_MS) {
-            this._fired = now;
-            this.emit('press');
+        if (active && !this._active && this._armed) {
+            if (now - this._first <= DOUBLE_MS) {
+                this._first = -Infinity;   /* a third press starts again */
+                this.emit('press');
+            } else {
+                this._first = now;
+            }
         }
         this._active = active;
         if (!active) {
@@ -226,7 +231,7 @@ class Buttons extends EventEmitter {
             this._binding = l.picked;
             this._active = this._isActive();
             this._armed = !this._active;
-            this._fired = now;
+            this._first = -Infinity;
             this.emit('learned', this._binding);
         } else if (now >= l.until) {
             this._learn = null;
@@ -634,5 +639,5 @@ class CarInputs extends EventEmitter {
 
 module.exports = {
     CarInputs, Buttons, stageOf, selectionStage, kmhOf, fixOf, expand, describe, catalogHints,
-    INTERFACES, LEARN_MS, COMBO_MS, GAP_MS, REFUSED_MS, GEAR_WAIT_MS
+    INTERFACES, LEARN_MS, COMBO_MS, DOUBLE_MS, REFUSED_MS, GEAR_WAIT_MS
 };

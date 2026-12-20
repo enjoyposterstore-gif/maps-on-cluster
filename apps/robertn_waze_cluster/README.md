@@ -63,6 +63,10 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
 
 **General**
 
+This fork shows the map on the cluster only, so the original's **Show on**
+and **Own settings for this driver** are not on the page (since 0.14.0); what
+follows about them describes the original.
+
 - **Show on:** where the map shows: **Cluster** (the default) or **Off**.
   The change is immediate. **Off** shows BMW's own content.
 - **Own settings for this driver:** ticked, the current driver profile
@@ -136,7 +140,9 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   `Play a video in YouTube on the centre screen`.
 - **Choose a steering wheel button** teaches the app a button for the same
   switch. Press it, then within 15 seconds press the button on the wheel,
-  or two buttons together. The app can use any button the head unit hears
+  or two buttons together. From then on, pressing that button twice in a
+  row (within 0.6 s) switches between the map and the video; one press
+  does only the button's own job. The app can use any button the head unit hears
   of: the skip buttons, the roller's press, the menu button, the BC button
   on the stalk. Whether it hears of the cruise control's buttons depends on
   the car: if the line does not change when you press one, it does not, so
@@ -193,7 +199,7 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
 | `Speed limit: None known for this road` | The map data has no road within 25 m of the car that runs its way: a car park, a private road, or outside California. |
 | `Video: Play a video in YouTube on the centre screen` | Open the YouTube app on the centre screen and play a video. Its pictures come only while its player page is open. |
 | `Video: Its service isn't running` | Restart the head unit. If it stays, [report it](#logs-and-reporting-a-problem). |
-| The steering wheel button does nothing | It works only in P. Check **Steering wheel button:** names it; choose it again if not. |
+| The steering wheel button does nothing | Press it twice in a row. It works only in P. Check **Steering wheel button:** names it; choose it again if not. |
 | CarPlay audio cuts out and `CarPlay Wi-Fi: 2.4 GHz` | On your iPhone, turn Wi-Fi off and on. |
 
 ## Logs and reporting a problem
