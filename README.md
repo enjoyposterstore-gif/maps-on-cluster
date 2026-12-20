@@ -14,6 +14,9 @@ What is different from the original:
 - **No map on the head-up display**, and no iDrive 8.
 - **Cluster renderer** is the original's 0.10.0, unchanged.
 
+The first commit here is the original's tree at `ecc91f4`, so
+`git diff <first commit>` shows every change. Its GitHub Actions are left out.
+
 Not affiliated with or endorsed by BMW AG, Apple, Google or Waze. It patches
 programs in the head unit's memory. Use it at your own risk.
 
