@@ -14,15 +14,23 @@
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
  *                   {"cmd":"turn_card","mode":"off"|"bottom"|"top"|"phone"}
  *                   {"cmd":"cluster","on":"0"|"1"}  the map on the cluster (patchd saves it)
- *                   {"cmd":"speed","mode":"off"|"auto"|"screen"|"phone"}  the speed limit sign
+ *                   {"cmd":"speed","mode":"off"|"auto"|"screen"|"phone"|"map"}  the speed limit sign
  *                   {"cmd":"car","on":"0"|"1"}  the car's picture while no map is there
+ *                   {"cmd":"position","lat","lon","kmh"}  the car's GPS, once a second (car_inputs.js)
+ *                   {"cmd":"video","on":"0"|"1","parked":"0"|"1"}  YouTube's video in the map's place,
+ *                   once a second while wanted (car_inputs.js)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster",
  *                    "speed_limit","speed_source","speed","car_picture","car_shown","car_error"}
  *                   (unsupported: the head unit refuses the tool, which stays idle)
- *                   (speed_source: where the limit comes from now, "screen" or "phone", else
- *                    "none", "no_map" or "off"; speed: the limit, 0 for none; the four
- *                    are absent from a tool before them, as car_picture is)
+ *                   (speed_source: where the limit comes from now, "screen", "phone" or "data"
+ *                    (the map of limits, by the car's GPS), else "none", "no_map" or "off"; speed:
+ *                    the limit, 0 for none; the four are absent from a tool before them, as
+ *                    car_picture is)
+ *                   (gps: "road" on a road the map of limits has, "off_road", "no_gps" while the
+ *                    app sends no position, "no_data" with no map installed; video: woc-video's
+ *                    "off"|"waiting"|"starting"|"showing"|"not_running", video_reason its why,
+ *                    video_gate "off"|"not_parked"|"no_app"|"open"; absent from a tool before them)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
  *                    renderer keeps BMW's turn box shown whatever the switch)
@@ -143,7 +151,7 @@ const SIZE = '1088x480';
 const SHOWN_ON = ['cluster', 'off'];
 /* The speed limit sign: none, whichever way works, read off the map on the
  * centre screen, or drawn by the phone. */
-const SPEED_MODES = ['off', 'auto', 'screen', 'phone'];
+const SPEED_MODES = ['off', 'auto', 'screen', 'phone', 'map'];
 /* how long a load waits for the render to show the stored settings */
 const STORED_MS = 1000;
 
@@ -401,6 +409,7 @@ class WazeClusterControl extends EventEmitter {
         this._stored = null;        /* map settings to show once the render has said what it shows */
         this._storedWaits = [];     /* showStored's, until the render shows them */
         this._isOpen = false;
+        this._holdRender = false;   /* the render's connection kept while the page is closed */
         this.writes = 0;            /* map settings written to patchd */
 
         this.render = new LineSocket({
@@ -521,6 +530,21 @@ class WazeClusterControl extends EventEmitter {
         this.emit('change');
     }
 
+    /* The render's connection kept up while the page is closed, for the
+     * car's data the app sends it all the time (car_inputs.js): the render
+     * takes one owner, so it is this one connection. patchd's stays the
+     * page's alone. */
+    holdRender(on) {
+        this._holdRender = !!on;
+        if (on) {
+            this.render.open();
+        } else if (!this._isOpen) {
+            this.render.close();
+            this.renderStatus = null;
+            this.emit('change');
+        }
+    }
+
     /* Open both sockets, each reconnecting while open. */
     open() {
         this._isOpen = true;
@@ -537,9 +561,11 @@ class WazeClusterControl extends EventEmitter {
         this._stored = null;
         this._isOpen = false;
         this._storedShown(null, true);
-        this.render.close();
+        if (!this._holdRender) {
+            this.render.close();
+            this.renderStatus = null;
+        }
         this.patch.close();
-        this.renderStatus = null;
         this._forget();
         clearTimeout(this._wakeTimer);
         this.emit('change');
@@ -654,9 +680,17 @@ class WazeClusterControl extends EventEmitter {
             return t('{0} mph, read from the centre screen', rs.speed);
         case 'phone':
             return t('{0} mph, drawn by the phone', rs.speed);
+        case 'data':
+            return t('{0} mph, from the map data', rs.speed);
         case 'no_map':
             return t('Waiting for the map');
         default:
+            /* with the map of limits in use: why it gives none */
+            if (rs.gps !== undefined && ['auto', 'map'].includes(rs.speed_limit)) {
+                if (rs.gps === 'no_gps') return t('No GPS position from the car');
+                if (rs.gps === 'no_data') return t('No speed limit map installed');
+                if (rs.speed_limit === 'map' || rs.gps === 'off_road') return t('None known for this road');
+            }
             return t('No sign found');
         }
     }

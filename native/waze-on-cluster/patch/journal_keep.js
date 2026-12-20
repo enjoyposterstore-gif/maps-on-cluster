@@ -113,7 +113,7 @@ var KEEP_MAX = 256 * 1024;
 var KEEP_FILES = 16;
 var KEEP_TOTAL = 2 * 1024 * 1024;
 
-var UNITS = ['waze-on-cluster.service', 'waze-on-cluster-patchd.service', 'waze-on-cluster-boot.service',
+var UNITS = ['waze-on-cluster.service', 'waze-on-cluster-video.service', 'waze-on-cluster-patchd.service', 'waze-on-cluster-boot.service',
     'waze-on-cluster-recovery.service', 'waze-on-cluster-capture.service', 'waze-on-cluster-journal.service',
     'waze-on-cluster-logs.service', 'waze-on-cluster-logs-fw.service', 'waze-on-cluster-aa-boot.service', 'cluster-render.service', 'carplay.service',
     'aapd.service', 'recmgr.service', 'crashhandler.service'];

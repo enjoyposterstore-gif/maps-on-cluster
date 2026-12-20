@@ -49,6 +49,12 @@ void define_keys(cld::Config *cfg)
     cfg->define("car_picture_file", "/var/opt/waze-on-cluster/current/car.pam");
     cfg->define("extras_state_file", "/var/opt/waze-on-cluster/state/extras.state.conf");
     cfg->define("render_socket", "/dev/shm/cluster-render/render.sock");
+    /* The speed limits in the map file (limit_map.h), and YouTube's video
+     * on the cluster: the gate this service keeps (video_gate.h) and the
+     * state woc-video writes (cluster_video.h). */
+    cfg->define("limits_file", "/var/opt/waze-on-cluster/current/limits-ca.bin");
+    cfg->define("video_gate_file", "/run/waze-on-cluster/video-gate");
+    cfg->define("video_state_file", "/run/waze-on-cluster-video/state");
     cfg->define("log_file", "/var/opt/waze-on-cluster/log/waze-on-cluster.log");
     cfg->define("log_file_kb", "512");
 }

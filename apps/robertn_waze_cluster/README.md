@@ -2,7 +2,8 @@
 
 Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7, with a speed limit sign over it, and your car's picture while no
-phone map is there. It works with CarPlay: Waze, Apple Maps, Google Maps or
+phone map is there. With the car in P it can show the YouTube app's video
+there instead. It works with CarPlay: Waze, Apple Maps, Google Maps or
 Yandex Maps. This fork has no Android Auto, no map on the head-up display
 and no iDrive 8; for any of these, use
 [the original](https://github.com/robertnisipeanu/idrive-apps). What changed
@@ -98,7 +99,7 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   says what to set: `Instrument cluster › Central display area: Map view or
   Route preview`.
 - **Speed limit sign** puts a US speed limit sign at the right of the map,
-  under the turn card. No phone sends the number itself, so there are two ways:
+  under the turn card. No phone sends the number itself, so there are three ways:
   - **From the centre screen** reads the sign your map app shows there
     and draws it on the cluster. It works while that map is open on the
     centre screen, and takes a US sign with the words SPEED LIMIT. It has
@@ -107,15 +108,41 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   - **Drawn by Apple Maps** asks the phone to draw its own sign on the
     cluster map. It doesn't need the centre screen. Apple documents the
     request, not which iOS versions answer it.
-  - **Automatic** (the default) reads the centre screen, and asks Apple
-    Maps once the cluster map has been there for a few seconds with no sign
-    on the centre screen.
+  - **From the map data** takes the limit of the road the car's GPS puts it
+    on from a map of California's limits, made from OpenStreetMap and
+    installed with the app. It needs neither the centre screen nor the
+    internet. Outside California it shows nothing. OpenStreetMap has the
+    posted limit of nearly every freeway and most main roads, and of few
+    side streets: a residential street without one shows 25, California's
+    limit for such a street. A limit that changed since the map was made
+    (20 December 2026) is wrong until the app is updated.
+  - **Automatic** (the default) reads the centre screen, and uses the map
+    data while the centre screen shows no sign.
   - **Off** shows no sign, and the centre screen is not read.
 - **Speed limit:** the limit now and whose sign it is on, to see which way
   works with your phone.
 - **Show my car when there is no map:** ticked (the default), your car's
   picture is in the middle of the cluster while no phone map is there.
   BMW's own map and route come back while BMW's navigation guides.
+- **Show YouTube on the cluster** puts the video playing in the
+  [YouTube app](https://github.com/enjoyposterstore-gif/ridetube) in the
+  middle of the cluster, in place of the map; **Back to the map** takes it
+  off. It works only while the car is in P, and the map is back the moment
+  the car leaves P: a video the driver can see while driving is against the
+  law (California Vehicle Code 27602). The video is the one playing on the
+  YouTube app's page on the centre screen, so keep that page open. The
+  sound stays where YouTube plays it.
+- **Video:** `On the cluster`, or what is missing: `Only with the car in P`,
+  `Play a video in YouTube on the centre screen`.
+- **Choose a steering wheel button** teaches the app a button for the same
+  switch. Press it, then within 15 seconds press the button on the wheel,
+  or two buttons together. The app can use any button the head unit hears
+  of: the skip buttons, the roller's press, the menu button, the BC button
+  on the stalk. Whether it hears of the cruise control's buttons depends on
+  the car: if the line does not change when you press one, it does not, so
+  choose another, or a pair. A button keeps its own job too, which is why a
+  pair is the better choice: two buttons do nothing together otherwise.
+- **Steering wheel button:** the one chosen.
 - **Logs:** opens the Logs page (see below).
 
 **CarPlay**
@@ -162,6 +189,11 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
 | `Cluster map: Error` or `Unavailable` | [Report it](#logs-and-reporting-a-problem). |
 | `Speed limit: No sign found` | Open the map on the centre screen. The sign shows only where the map app knows the limit and draws a US sign with the words SPEED LIMIT. |
 | `Speed limit: Waiting for the map` | The sign goes over the phone's map: see `Cluster map` above. |
+| `Speed limit: No GPS position from the car` | The head unit gave the app no position. [Report it](#logs-and-reporting-a-problem): the log says what the head unit offers. |
+| `Speed limit: None known for this road` | The map data has no road within 25 m of the car that runs its way: a car park, a private road, or outside California. |
+| `Video: Play a video in YouTube on the centre screen` | Open the YouTube app on the centre screen and play a video. Its pictures come only while its player page is open. |
+| `Video: Its service isn't running` | Restart the head unit. If it stays, [report it](#logs-and-reporting-a-problem). |
+| The steering wheel button does nothing | It works only in P. Check **Steering wheel button:** names it; choose it again if not. |
 | CarPlay audio cuts out and `CarPlay Wi-Fi: 2.4 GHz` | On your iPhone, turn Wi-Fi off and on. |
 
 ## Logs and reporting a problem
@@ -250,6 +282,8 @@ The Logs page uses the download address to generate its QR code on demand.
 node tools/test_control.js           # the socket client against fake sockets
 node tools/test_page.js              # the page against a fake SDK and HMI
 node tools/test_profiles.js          # the driver profiles against fake sockets and SessionManager
+node tools/test_car.js               # the car's gear, speed, position and steering wheel buttons (car_inputs.js)
+node tools/test_background.js        # a start with no screen: the position and the button still work
 node tools/test_i18n.js              # every language: its words, placeholders, RHMI text files
 node tools/build.js                  # robertn_waze_cluster@<version>.src.tgz
 node tools/build.js --sdk <donor>    # also robertn_waze_cluster@<version>.tgz

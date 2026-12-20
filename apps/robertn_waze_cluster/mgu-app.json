@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "robertn_waze_cluster",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "tree": "package",
   "modules": [
     "src/robertn_waze_cluster.js",
@@ -12,7 +12,8 @@
     "src/qr.js",
     "src/qrcodegen.js",
     "src/profile_sync.js",
-    "src/previews.js"
+    "src/previews.js",
+    "src/car_inputs.js"
   ],
   "onDemand": [
     "src/qrcodegen.js"

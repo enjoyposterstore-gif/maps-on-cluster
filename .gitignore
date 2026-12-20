@@ -6,3 +6,6 @@ native/*/build/
 *.tgz
 release/out/
 release/published/
+
+# Python byte code of the tools
+__pycache__/

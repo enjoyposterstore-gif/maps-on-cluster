@@ -83,56 +83,42 @@ int main()
     {
         Run r(SpeedChoice::Auto);
         r.n.screen = 45;
-        ok("auto: the centre screen has it: the phone is not asked", r.go(60000) == 0 && r.c.grab() && r.c.sign() == 45);
-        r.n.screen = 0;
-        r.go(SpeedChoice::kAskMs - 500);
-        ok("auto: a short while without it: not yet", !r.c.ask() && !r.c.sign());
-        r.go(1000);
-        ok("auto: then the phone is asked, the centre screen still read", r.c.ask() && r.c.grab());
-        r.n.cluster = 45;
-        r.n.screen = 45;
-        r.go(10000);
-        ok("auto: the phone draws it: ours is not drawn over it", r.c.ask() && !r.c.sign() && r.is("phone"));
-        ok("auto: and the question stands, whatever the centre screen shows", r.go(300000) == 0);
-        r.n.cluster = 0;
+        ok("auto: the centre screen has it: ours, the phone never asked", r.go(60000) == 0 && r.c.grab() && r.c.sign() == 45 && r.is("screen"));
+        r.n.data = 35;
         r.go(250);
-        ok("auto: the phone's gone, the centre screen's there: ours", r.c.sign() == 45 && r.is("screen"));
-    }
-    {
-        Run r(SpeedChoice::Auto);
-        r.go(SpeedChoice::kAskMs + 500);
-        ok("auto: asked with no sign anywhere", r.c.ask());
-        ok("auto: no sign anywhere proves nothing: still asked", r.go(600000) == 0);
-        r.n.screen = 35;
-        r.go(250);
-        ok("auto: ours meanwhile", r.c.sign() == 35);
-        r.go(SpeedChoice::kProofMs - 2000);
-        ok("auto: not proved yet", r.c.ask());
+        ok("auto: the centre screen wins over the map data", r.c.sign() == 45 && r.is("screen"));
         r.n.screen = 0;
         r.go(250);
-        r.n.screen = 35;
-        r.go(SpeedChoice::kProofMs - 2000);
-        ok("auto: the proof starts again after a gap", r.c.ask());
-        r.go(3000);
-        ok("auto: a phone that never draws it is not asked any more", !r.c.ask() && r.c.sign() == 35);
-        r.n.screen = 0;
-        ok("auto: nor later in that connection", r.go(120000) == 0 && !r.c.ask());
-        r.n.carplay = r.n.map = false;
-        r.go(1000);
-        r.n.carplay = r.n.map = true;
-        r.go(SpeedChoice::kAskMs + 500);
-        ok("auto: the next connection is asked again", r.c.ask());
-    }
-    {
-        Run r(SpeedChoice::Auto);
-        r.go(SpeedChoice::kAskMs + 500);
+        ok("auto: none on the centre screen: the map data's", r.c.sign() == 35 && r.is("data") && r.c.grab());
+        ok("auto: and the phone is never asked (it draws none in this car)", r.go(600000) == 0 && !r.c.ask());
+        r.n.data = 0;
+        r.go(250);
+        ok("auto: neither: no sign", !r.c.sign() && r.is("none"));
+        r.n.data = 25;
         r.n.map = false;
-        ok("auto: the map blank for a moment, as when its page changes: the question stands", r.go(5000) == 0 && r.c.ask());
-        r.mode = SpeedChoice::Screen;
+        r.go(250);
+        ok("auto: no map on the cluster: nothing drawn", !r.c.sign() && r.is("no_map") && !r.c.grab());
+    }
+    {
+        Run r(SpeedChoice::Phone);
+        r.go(250);
+        ok("phone: asked", r.c.ask());
+        r.mode = SpeedChoice::Auto;
         r.go(250);
         ok("another choice in the app ends the question", !r.c.ask());
     }
-    for (const char *m : {"off", "auto", "screen", "phone"}) {
+    {
+        Run r(SpeedChoice::Map);
+        r.n.screen = 45;
+        r.go(250);
+        ok("map: the centre screen not read, nothing without map data", !r.c.grab() && !r.c.sign() && r.is("none"));
+        r.n.data = 55;
+        ok("map: the map data's on our sign, the phone never asked", r.go(60000) == 0 && r.c.sign() == 55 && r.is("data"));
+        r.n.map = false;
+        r.go(250);
+        ok("map: no map on the cluster: nothing drawn", !r.c.sign() && r.is("no_map"));
+    }
+    for (const char *m : {"off", "auto", "screen", "phone", "map"}) {
         SpeedChoice::Mode x;
         ok(m, SpeedChoice::parse(m, &x) && !std::strcmp(SpeedChoice::name(x), m));
     }

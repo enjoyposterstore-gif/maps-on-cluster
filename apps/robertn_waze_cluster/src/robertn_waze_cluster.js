@@ -13,6 +13,7 @@ const { WazeClusterControl, SHOWN_ON, SPEED_MODES, MAP_COLOURS, TURN_CARD_MODES 
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { MAIN, LOGS, HINTS } = require('./previews.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
+const { CarInputs } = require('./car_inputs.js');
 
 const logger = logging.getSDKLogger();
 
@@ -40,6 +41,10 @@ const HEAD_GENERAL_NAME = 'wocHeadGeneral';
 const SPEED_NAME = 'wocSpeed';
 const SPEED_STATUS_NAME = 'wocSpeedStatus';
 const CAR_NAME = 'wocCar';
+const VIDEO_NAME = 'wocVideo';
+const VIDEO_STATUS_NAME = 'wocVideoStatus';
+const VIDEO_KEY_NAME = 'wocVideoKey';
+const VIDEO_KEY_STATUS_NAME = 'wocVideoKeyStatus';
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
@@ -61,6 +66,11 @@ const HMI_CONTEXT = ['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID']
 const { t } = i18n;
 const QR_DIR = path.join(fs.existsSync('/dev/shm') ? '/dev/shm' : os.tmpdir(),
     `robertn_waze_cluster_qr_${typeof process.getuid === 'function' ? process.getuid() : 'x'}`);
+/* The app's own folder beside its package, kept over restarts (the steering
+ * wheel button), and one gone at a head-unit restart (the video wanted). */
+const DATA_DIR = process.env.WOC_APP_DATA_DIR || path.join(__dirname, '..', '..', 'data');
+const STATE_DIR = process.env.WOC_APP_STATE_DIR || path.join(fs.existsSync('/dev/shm') ? '/dev/shm' : os.tmpdir(),
+    `robertn_waze_cluster_state_${typeof process.getuid === 'function' ? process.getuid() : 'x'}`);
 
 /* A line as one row: no line breaks, at most ROW_CHARS characters. */
 function oneRow(line) {
@@ -102,6 +112,13 @@ class WazeClusterApp extends OnlineApp {
             () => this._profiles.loading());
         this._control.on('refused', () => this._profiles.load());
         this._control.patch.on('connect', () => this._profiles.load());
+        /* the car's position, gear and steering wheel for the map service,
+         * page shown or not, over the render's one connection */
+        this._car = new CarInputs({
+            builders: someipBuilders, log: logger, dataDir: DATA_DIR, stateDir: STATE_DIR,
+            send: (msg) => this._control.render.send(msg), connected: () => this._control.render.connected()
+        });
+        this._car.on('change', () => this._render());
 
         this.on('initialized', () => {
             this._appInitialized()
@@ -121,6 +138,8 @@ class WazeClusterApp extends OnlineApp {
         const pkg = this._packageJson || {};
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${pkg.version} starting`);
         this._profiles.start();
+        this._control.holdRender(true);
+        this._car.start();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -167,6 +186,7 @@ class WazeClusterApp extends OnlineApp {
         const names = [STATUS_NAME, MAP_NAME, MAP_RESTART_NAME, MAP_RESTART_STATUS_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, LAYOUTS_PENDING_NAME,
             CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, SPEED_NAME, SPEED_STATUS_NAME, CAR_NAME,
+            VIDEO_NAME, VIDEO_STATUS_NAME, VIDEO_KEY_NAME, VIDEO_KEY_STATUS_NAME,
             CAPTURE_NAME, CAPTURE_STATUS, LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL, PREVIEW_NAME, CP_TURN_CARD_NAME]
             .concat(LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -196,6 +216,8 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleCarPicture();
             this._render();
         });
+        this._bind(VIDEO_NAME, () => this._car.toggleVideo());
+        this._bind(VIDEO_KEY_NAME, () => this._car.startLearn());
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${PROFILE_NAME}`];
@@ -599,6 +621,10 @@ class WazeClusterApp extends OnlineApp {
         this._write(CAR_NAME, t('Show my car when there is no map'));
         this._setSelected(CAR_NAME, c.carPicture() === true);
         this._setEnabled(CAR_NAME, c.canSetCarPicture());
+        this._write(VIDEO_NAME, this._car.videoButtonText());
+        this._write(VIDEO_STATUS_NAME, this._car.videoText(c.render.connected() ? c.renderStatus : null));
+        this._write(VIDEO_KEY_NAME, this._car.learnButtonText());
+        this._write(VIDEO_KEY_STATUS_NAME, this._car.buttonLine());
         this._renderPreview();
         this._renderLogsPreview();
     }
@@ -766,6 +792,8 @@ class WazeClusterApp extends OnlineApp {
         logger.info(`robertn_waze_cluster shutdown: ${JSON.stringify(reason)}`);
         clearTimeout(this._hideTimer);
         this._control.close();
+        this._control.holdRender(false);
+        this._car.stop();
         this._logs.close();
         this._profiles.stop();
         this._shutdownPromise = this._qr.chain

@@ -252,3 +252,36 @@ console.log('ok   the DLT capture in patchd (root, after dlt.service, restored a
     });
     console.log('ok   the daemons answer each unit\'s --check with its mode and refuse arguments they do not know');
 })();
+/* YouTube's video on the cluster (cluster_video.h): woc-video runs as nobody,
+ * the user YouTube's decoder writes its frames as (mode 0600), in the group
+ * that opens the renderer's socket. recmgr reboots the head unit when a
+ * service its list does not name stops: it is in the list, restarts, bounded,
+ * and writes its state where the map service reads it. Its speed limits'
+ * map (limit_map.h) and the notice of the data's license install beside it. */
+var video = unit('waze-on-cluster-video.service');
+assert(c.units.some(function (x) { return x.name === 'waze-on-cluster-video.service' && x.from === 'systemd/waze-on-cluster-video.service'; }), 'the video unit installed');
+assert(c.enable.some(function (e) { return e.unit === 'waze-on-cluster-video.service' && e.target === 'multi-user.target'; }), 'the video unit enabled');
+assert(c.recmgr.indexOf('waze-on-cluster-video') >= 0, 'the video unit in recmgr');
+assert(c.restart.indexOf('waze-on-cluster-video.service') >= 0, 'the video unit restarted on an update');
+assert.deepStrictEqual(video.User, ['nobody']);
+assert.deepStrictEqual(video.SupplementaryGroups, ['tm_oap_app']);
+assert.deepStrictEqual(video.RuntimeDirectory, ['waze-on-cluster-video']);
+assert.deepStrictEqual(video.RuntimeDirectoryMode, ['0755']);
+assert.deepStrictEqual(video.ExecStart, ['/var/opt/waze-on-cluster/current/woc-video']);
+assert.deepStrictEqual(video.LimitCORE, ['1']);
+assert.deepStrictEqual(video.NoNewPrivileges, ['yes']);
+assert(video.Restart && video.RestartSec && Number(video.StartLimitBurst) > 0, 'the video unit restarts, bounded');
+assert(video.MemoryLimit && video.CPUQuota && video.TasksMax, 'the video unit bounded');
+assert(!(video.ExecStartPre || []).length && !(video.ExecStopPost || []).length, 'nothing in the video unit runs as root');
+assert(c.files.some(function (f) { return f.path === 'woc-video' && f.from === 'build/target/woc-video' && f.mode === '0755'; }), 'woc-video installed');
+assert(c.files.some(function (f) { return f.path === 'limits-ca.bin' && f.from === 'build/target/limits-ca.bin' && f.mode === '0644'; }), 'the speed limits map installed');
+assert(c.files.some(function (f) { return f.path === 'LICENSE-ODbL-1.0.txt' && f.from === 'LICENSES/ODbL-1.0.txt' && f.mode === '0644'; }) &&
+    /OpenStreetMap contributors/.test(fs.readFileSync(path.join(root, 'LICENSES', 'ODbL-1.0.txt'), 'utf8')), 'the map data\'s license and attribution installed');
+assert(/\/run\/waze-on-cluster-video\/state/.test(fs.readFileSync(path.join(root, 'src', 'keys.cpp'), 'utf8')) &&
+    /\/run\/waze-on-cluster-video\/state/.test(fs.readFileSync(path.join(root, 'src', 'video_main.cpp'), 'utf8')), 'the state file where both look');
+/* journal_keep.js keeps the video unit's lines; the native keeper the unit
+ * prefers (woc-journal, the original's build) does not know the unit, so the
+ * map service says the video's state in its own journal (main.cpp log_video) */
+assert(/'waze-on-cluster-video\.service'/.test(fs.readFileSync(path.join(root, 'patch', 'journal_keep.js'), 'utf8')), 'journal_keep.js keeps the video unit\'s lines');
+assert(/log_info\("video on the cluster: %s"/.test(fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8')) &&
+    /car_side\.log_video\(now\)/.test(fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8')), 'the map service logs the video\'s state');

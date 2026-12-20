@@ -486,6 +486,16 @@
                 "value": "Drawn by Apple Maps",
                 "type": "Text"
               }
+            },
+            {
+              "ItemText": {
+                "value": "From the map data",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "From the map data",
+                "type": "Text"
+              }
             }
           ]
         },
@@ -533,6 +543,94 @@
               "eParam_RowSelected": {
                 "value": false,
                 "type": "Bool"
+              }
+            }
+          ]
+        },
+        "47": {
+          "type": "button",
+          "name": "wocVideo",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Show YouTube on the cluster",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "48": {
+          "type": "label",
+          "name": "wocVideoStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Video: Off",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "49": {
+          "type": "button",
+          "name": "wocVideoKey",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Choose a steering wheel button",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "51": {
+          "type": "label",
+          "name": "wocVideoKeyStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Steering wheel button: None chosen",
+                "type": "Text"
               }
             }
           ]

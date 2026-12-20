@@ -370,6 +370,71 @@ test('the speed limit and whose sign it is on; none found, no map and off said s
     c.close();
 });
 
+test('the speed limit from the map data: the way is one of the list, and its line says where the limit is from or why there is none', async (render) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.speedMode() === 'auto');
+    assert.strictEqual(SPEED_MODES.indexOf('map'), 4, 'after the ways an earlier page had, so their rows keep their places');
+    c.setSpeedMode('map');
+    await until('map', () => c.renderStatus.speed_limit === 'map' && c._speedAsked === null);
+    assert.deepStrictEqual(render.received, [{ cmd: 'speed', mode: 'map' }]);
+    render.gps = 'no_gps';
+    render.sign('none');
+    await until('no position', () => c.speedText() === 'Speed limit: No GPS position from the car');
+    render.gps = 'no_data';
+    render.sign('none');
+    await until('no map', () => c.speedText() === 'Speed limit: No speed limit map installed');
+    render.gps = 'off_road';
+    render.sign('none');
+    await until('no limit here', () => c.speedText() === 'Speed limit: None known for this road');
+    render.gps = 'road';
+    render.sign('data', 35);
+    await until('a limit', () => c.speedText() === 'Speed limit: 35 mph, from the map data');
+    /* reading the screen says nothing of the position */
+    c.setSpeedMode('screen');
+    render.gps = 'no_gps';
+    render.sign('none');
+    await until('screen', () => c.renderStatus.speed_limit === 'screen' && c.speedText() === 'Speed limit: No sign found');
+    /* a tool before the map data says no more than before */
+    c.setSpeedMode('auto');
+    render.gps = null;
+    render.sign('none');
+    await until('an older tool', () => c.renderStatus.speed_limit === 'auto' && c.renderStatus.gps === undefined);
+    assert.strictEqual(c.speedText(), 'Speed limit: No sign found');
+    c.close();
+});
+
+test('the render connection held for the car\'s data: up without the page, kept and read while the page is closed, let go when no longer held', async (render, patch) => {
+    const c = control();
+    c.holdRender(true);
+    await until('connected with no page', () => c.render.connected() && c.renderStatus !== null);
+    assert.strictEqual(c.isOpen(), false);
+    assert.strictEqual(c.patch.link, 'down', 'patchd is the page\'s alone');
+    c.render.send({ cmd: 'position', lat: 34.05, lon: -118.24, kmh: 40 });
+    await until('sent', () => render.count('position') === 1);
+    c.open();
+    await until('the page', () => c.connectedPatch());
+    assert.strictEqual(render.connections, 1, 'the one connection: the render takes one owner');
+    c.close();
+    await sleep(50);
+    assert.strictEqual(c.render.connected(), true, 'still up');
+    assert.notStrictEqual(c.renderStatus, null, 'and what the render shows still known');
+    assert.strictEqual(c.patch.link, 'down');
+    render.sign('data', 25);
+    await until('read while closed', () => c.renderStatus.speed === 25);
+    c.open();
+    assert.strictEqual(c.speedText(), 'Speed limit: 25 mph, from the map data', 'at once when the page opens: no new connection to wait for');
+    c.close();
+    c.holdRender(false);
+    await until('let go', () => !c.render.connected());
+    assert.strictEqual(c.renderStatus, null);
+    /* not held: the page's alone, as before */
+    c.open();
+    await until('again', () => c.render.connected());
+    c.close();
+    assert.strictEqual(c.render.link, 'down');
+});
+
 test('the speed limit sign: an asked way the render never took is dropped once it reconnects', async (render) => {
     const c = control();
     c.open();

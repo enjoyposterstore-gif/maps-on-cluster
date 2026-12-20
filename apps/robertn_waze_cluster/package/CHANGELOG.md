@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.13.0
+
+**Speed limit sign** no longer needs the map on the centre screen. **From
+the map data** takes the limit of the road the car is on, by the car's GPS,
+from a map of California's limits made from OpenStreetMap and installed with
+the app. **Automatic** reads the centre screen and, with no map there, uses
+the map data; it no longer asks Apple Maps. A residential street with no
+posted limit shows 25.
+
+**Show YouTube on the cluster** puts the video playing in the YouTube app in
+the middle of the cluster, in place of the map. Only while the car is in P:
+the map is back the moment it leaves P.
+
+**Choose a steering wheel button** teaches the app one button, or two
+pressed together, that switches between the map and the video.
+
+The app starts with the car, so the sign and the button work without opening
+it.
+
 ## 0.12.0
 
 **Restart cluster map** starts the map again when it does not come up: first

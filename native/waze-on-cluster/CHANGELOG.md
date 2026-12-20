@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.21.0
+
+The speed limit sign without the centre screen (`speed_limit = map`, and in
+`auto` when the screen shows no sign): the app sends the car's GPS position,
+and the limit comes from a map of California's posted limits made from
+OpenStreetMap (`limits-ca.bin`, ODbL), with 25 mph on residential roads that
+post none. `auto` no longer asks the phone to draw the sign.
+
+YouTube's video in the middle of the cluster, in place of the map, while the
+car is in P: `waze-on-cluster-video.service` (`woc-video`, as nobody) shows
+the frames YouTube's player decodes, while the app asks for it. The map is
+back the moment the car leaves P or the app stops asking.
+
 ## 0.20.0
 
 The app can start the map again (`map-restart`): the renderer and the map

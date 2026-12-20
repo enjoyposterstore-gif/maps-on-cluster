@@ -107,7 +107,14 @@ const NEW_WORDS = new Set(['Speed limit sign', 'Automatic', 'From the centre scr
     '{0} mph, read from the centre screen', '{0} mph, drawn by the phone', 'Waiting for the map', 'No sign found',
     'Show my car when there is no map', 'Restart cluster map', 'Map restart: {0}', MAIN.wocMapRestart.text, HINTS.mapPatch, HINTS.mapHeadUnit,
     HINTS.cluster, HINTS.carPicture, MAIN.wocShowOn.text, MAIN.wocShowOn.choices[1].text,
-    MAIN.wocProfile.text, MAIN.wocSpeed.text, MAIN.wocCar.text].concat(MAIN.wocSpeed.choices.map((c) => c.text), MAP_RESTART));
+    MAIN.wocProfile.text, MAIN.wocSpeed.text, MAIN.wocCar.text,
+    // 0.13.0: the limit from the map data, the video and its steering wheel button
+    'From the map data', '{0} mph, from the map data', 'No GPS position from the car', 'No speed limit map installed',
+    'None known for this road', 'Show YouTube on the cluster', 'Back to the map', 'Video: {0}', 'Only with the car in P',
+    "The car hasn't said which gear it is in", 'On the cluster', 'Play a video in YouTube on the centre screen',
+    "Its service isn't running", 'Choose a steering wheel button', 'Press the button on the steering wheel now…',
+    'Steering wheel button: {0}', 'None chosen', 'Skip up', 'Skip down', 'Menu button', 'Roller press', 'BC button',
+    MAIN.wocVideo.text, MAIN.wocVideoKey.text].concat(MAIN.wocSpeed.choices.map((c) => c.text), MAP_RESTART));
 NEW_WORDS.forEach((w) => ok(used.has(w), `"${w}" is shown`));
 const untranslated = [];
 all.forEach((l) => {

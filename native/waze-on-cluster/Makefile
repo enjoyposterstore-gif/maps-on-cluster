@@ -63,7 +63,7 @@ WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.c
           src/guide_setting.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/turn_card_setting.cpp \
           src/speed_sign.cpp src/speed_sign_data.cpp src/screen_speed.cpp src/speed_choice.cpp src/extras_setting.cpp src/car_picture.cpp \
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
-          src/keys.cpp src/map_state.cpp src/opt_in.cpp \
+          src/keys.cpp src/map_state.cpp src/opt_in.cpp src/limit_map.cpp src/video_gate.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
           src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp \
           $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
@@ -83,7 +83,8 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/arrival_test \
 		$(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
-		$(BUILD)/host/picture_pace_test $(BUILD)/host/speed_sign_test $(BUILD)/host/screen_speed_test $(BUILD)/host/speed_choice_test $(BUILD)/host/car_picture_test $(BUILD)/host/aa_relays_test $(BUILD)/host/keys_test
+		$(BUILD)/host/picture_pace_test $(BUILD)/host/speed_sign_test $(BUILD)/host/screen_speed_test $(BUILD)/host/speed_choice_test $(BUILD)/host/car_picture_test $(BUILD)/host/aa_relays_test $(BUILD)/host/keys_test \
+		$(BUILD)/host/limit_map_test $(BUILD)/host/cluster_video_test $(BUILD)/host/video_gate_test
 # The control socket (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
 # (make test-x86).
 LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test)
@@ -246,6 +247,7 @@ MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/speed_s
            $(CR)/src/log.cpp
 
 CAR_SRC  = test/car_picture_test.cpp src/car_picture.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) $(CR)/src/log.cpp
+VID_SRC  = test/cluster_video_test.cpp src/cluster_video.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) $(CR)/src/log.cpp
 
 # objects of sources in this tree under <dir>/, of the shared renderer's under <dir>/cr/
 objs = $(foreach s,$(1),$(if $(filter $(CR)/%,$(s)),$(patsubst $(CR)/%.cpp,$(2)/cr/%.o,$(s)),$(patsubst %.cpp,$(2)/%.o,$(s))))
@@ -276,7 +278,7 @@ endef
 
 HEADERS_ONLY = source_crop map_rect keyframe_wait picture_pace packet_queue cluster_nav_view arrival aa_relays
 $(foreach t,$(HEADERS_ONLY),$(eval $(call host_test,$t,test/$(t)_test.cpp)))
-ONE_SOURCE = layout_state nal_reader sps_info freeze_watch alt_screen keyframe_ask route_box
+ONE_SOURCE = layout_state nal_reader sps_info freeze_watch alt_screen keyframe_ask route_box limit_map
 $(foreach t,$(ONE_SOURCE),$(eval $(call host_test,$t,test/$(t)_test.cpp src/$(t).cpp)))
 CONFIG_TESTS = map_state opt_in keys
 $(foreach t,$(CONFIG_TESTS),$(eval $(call host_test,$t,test/$(t)_test.cpp src/$(t).cpp $(CR)/src/config.cpp $(CR)/src/log.cpp)))
@@ -285,6 +287,8 @@ $(eval $(call host_test,video_producer,$(VP_SRC)))
 $(eval $(call host_test,layout_sw,$(LSW_SRC),-ldl))
 $(eval $(call host_test,map_feed,$(MF_SRC)))
 $(eval $(call host_test,car_picture,$(CAR_SRC)))
+$(eval $(call host_test,cluster_video,$(VID_SRC)))
+$(eval $(call host_test,video_gate,test/video_gate_test.cpp src/video_gate.cpp src/cluster_video.cpp $(CR_SRC) $(CR)/src/log.cpp))
 $(eval $(call host_test,speed_sign,test/speed_sign_test.cpp src/speed_sign.cpp src/speed_sign_data.cpp))
 $(eval $(call host_test,screen_speed,test/screen_speed_test.cpp src/screen_speed.cpp src/speed_sign.cpp src/speed_sign_data.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,speed_choice,test/speed_choice_test.cpp src/speed_choice.cpp src/extras_setting.cpp $(CR)/src/log.cpp))
@@ -309,7 +313,7 @@ target: daemons-target
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
 		make -s -j$(JOBS) BUILD=$(BUILD) CR=/cr target-in-docker
 
-target-in-docker: $(T)/waze-on-cluster $(T)/libwocpatch.so
+target-in-docker: $(T)/waze-on-cluster $(T)/libwocpatch.so $(T)/woc-video
 
 # The daemons for the head unit: static (musl), in the image
 # daemon/docker/Dockerfile pins, the crates Cargo.lock names; each checked
@@ -497,6 +501,30 @@ $(T)/waze-on-cluster: $(call objs,$(SRC),$(T)/obj) $(STUBS)
 	@! readelf -dW $@ | grep -i 'NEEDED.*vsomeip' || { echo "FAIL  $@ needs libvsomeip3: it would not start without it" >&2; exit 1; }
 	$(PYTHON) tools/woc_abi.py check-imports $@ --prefix MFX va ias_ -- \
 		abi/libmfx.symbols abi/libva.symbols abi/libva-drm.symbols abi/libias_avb.symbols
+
+# YouTube's video on the cluster (src/video_main.cpp, cluster_video.h): the
+# frame file, the gate and the shared renderer's client, nothing of the unit's.
+VIDEO_SRC = src/video_main.cpp src/cluster_video.cpp $(CR_SRC) $(CR)/src/log.cpp
+# It starts no thread of its own, so --as-needed would drop libpthread, which
+# libstdc++ needs at link time: named after the objects, kept.
+$(T)/woc-video: $(call objs,$(VIDEO_SRC),$(T)/obj)
+	g++ $(WOC_FLAGS) $(WOC_LINK) -o $@ $^ -Wl,--no-as-needed -lpthread
+	strip $@
+	$(PYTHON) $(CR)/dcsm/tools/abi.py check $@ $(CR)/dcsm/abi/libvsomeip3.so.3.symbols   # loader, glibc/libstdc++ limits
+
+$(BUILD)/host/woc-video: $(call objs,$(VIDEO_SRC),$(OBJ))
+	$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread
+
+# The speed limits map (limit_map.h), from OpenStreetMap's California
+# (1.3 GB, about 15 minutes and 2 GB of memory): not made by "make target",
+# made once by hand and kept here for the package (../../tools/limits/README.md).
+OSM_PBF ?= california-latest.osm.pbf
+$(T)/limits-ca.bin:
+	@test -f "$(OSM_PBF)" || { echo "$@: missing. Make it with ../../tools/limits/build_limits.py from $(OSM_PBF) (OSM_PBF=...), see ../../tools/limits/README.md" >&2; exit 1; }
+	mkdir -p $(@D)
+	$(PYTHON) ../../tools/limits/build_limits.py "$(OSM_PBF)" $@.part --index sparse_file_array,$(abspath $(T))/limits-nodes.idx
+	rm -f $(T)/limits-nodes.idx
+	mv $@.part $@
 
 # A stub of the unit's libvsomeip3, from the shared renderer's DCSM client
 # (its ABI list and stub tool): for the navigation's route box

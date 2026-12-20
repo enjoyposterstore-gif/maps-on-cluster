@@ -36,12 +36,15 @@ const MAIN = {
         text: 'Show the speed limit over the cluster map while your map app knows it.',
         choices: [
             { label: 'Off', image: 'off', text: 'Show no speed limit sign, and leave the centre screen unread.' },
-            { label: 'Automatic', image: 'speed', text: 'Read the sign from the centre screen. With no map there, ask Apple Maps to draw its own.' },
+            { label: 'Automatic', image: 'speed', text: "Read the sign from the centre screen. With no map there, use the road's limit from the map data." },
             { label: 'From the centre screen', image: 'speed-screen', text: 'Reads a US sign with the words SPEED LIMIT while the map is open on the centre screen.' },
-            { label: 'Drawn by Apple Maps', image: 'speed-phone', text: 'Apple Maps draws the sign on the cluster map itself. Other apps may ignore this.' }
+            { label: 'Drawn by Apple Maps', image: 'speed-phone', text: 'Apple Maps draws the sign on the cluster map itself. Other apps may ignore this.' },
+            { label: 'From the map data', image: 'speed-map', text: "The limit of the road the car's GPS puts it on, from OpenStreetMap's California. No centre screen needed." }
         ]
     },
     wocCar: { image: 'car', text: "Put your car's picture in the middle of the cluster while no phone map is there." },
+    wocVideo: { image: 'video', text: 'Show the video playing in YouTube in place of the cluster map. Only with the car in P.' },
+    wocVideoKey: { image: 'video-key', text: 'Pick a steering wheel button, or two pressed together, that switches between the map and the video.' },
     wocEnable: { image: 'phone-patch', text: 'Restore or update the CarPlay map. Restart iDrive if prompted.' },
     wocDisable: { image: 'phone-unpatch', text: 'The CarPlay map stays off after updates until you choose Patch again.' },
     wocCpColours: {

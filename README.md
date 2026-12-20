@@ -7,8 +7,12 @@ with iDrive 7 and no head-up display. Installed from the
 
 What is different from the original:
 
-- **A speed limit sign** over the cluster map, read from the map on the
-  centre screen or drawn by Apple Maps, with a setting for each.
+- **A speed limit sign** over the cluster map: read from the map on the
+  centre screen, or, with no map there, the limit of the road the car's GPS
+  puts it on, from a map of California's limits made from OpenStreetMap.
+- **YouTube's video** in the middle of the cluster in place of the map,
+  only while the car is in P, switched from the app or by a steering wheel
+  button you choose.
 - **Your car's picture** in the middle of the cluster while no phone map is
   there.
 - **Restart cluster map**, a button for when the map does not come up.
@@ -68,6 +72,8 @@ make -C native/waze-on-cluster test test-x86 target
 node apps/robertn_waze_cluster/tools/test_control.js
 node apps/robertn_waze_cluster/tools/test_page.js
 node apps/robertn_waze_cluster/tools/test_i18n.js
+node apps/robertn_waze_cluster/tools/test_car.js
+node apps/robertn_waze_cluster/tools/test_background.js
 node release/test/release_test.js
 node release/release.js check                         # reproducible artifacts
 ```
@@ -87,4 +93,9 @@ keep their own licenses: the RAMSES and vsomeip interfaces in cluster-render
 card's Roboto glyphs in waze-on-cluster (Apache-2.0,
 [`native/waze-on-cluster/LICENSES/Apache-2.0.txt`](native/waze-on-cluster/LICENSES/Apache-2.0.txt),
 installed with the tool), Project Nayuki's QR code generator in
-robertn_waze_cluster (MIT).
+robertn_waze_cluster (MIT). The speed limits map installed with
+waze-on-cluster (`limits-ca.bin`, built by
+[`tools/limits`](tools/limits), not kept in this repository) is made from
+OpenStreetMap data, © OpenStreetMap contributors, under the Open Database
+License
+([`native/waze-on-cluster/LICENSES/ODbL-1.0.txt`](native/waze-on-cluster/LICENSES/ODbL-1.0.txt)).

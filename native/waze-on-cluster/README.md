@@ -2,7 +2,8 @@
 
 The part of [Maps on cluster](../../apps/robertn_waze_cluster) that runs in
 the background: it puts the CarPlay map on the instrument cluster of a BMW with iDrive 7, with a speed limit sign over it, and the
-car's picture while no phone map is there.
+car's picture while no phone map is there. With the car in P it can show
+the YouTube app's video there instead.
 
 This is a fork of
 [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps)
@@ -306,7 +307,7 @@ profile in use its own copy of that choice.
 **The speed limit sign.** A US sign at the right of what the cluster shows
 of the map, under the turn card (`src/speed_sign.h`). Neither phone sends the number:
 iAP2's route guidance has none, and the map is video. So the app's **Speed
-limit sign** has two ways (`src/speed_choice.h`, `speed_limit`):
+limit sign** has three ways (`src/speed_choice.h`, `speed_limit`):
 
 - `screen`: the US sign a map app shows on the centre screen. The unit's
   own `winston-grabber` writes that screen to a FIFO twice a second
@@ -325,15 +326,31 @@ limit sign** has two ways (`src/speed_choice.h`, `speed_limit`):
   say whether the phone did. Which iOS versions and map apps draw it is not
   known: `maps:` pages are Apple Maps', and the parameter is in Apple's
   CarPlay specification, which BMW's newer CarPlay builds send as `no`.
-- `auto` (the default): the centre screen's. After 8 s of the cluster's map
-  with no sign there, the phone is asked too, once a connection. Where the
-  phone draws none for 45 s while the centre screen has one, the question
-  is taken back.
+- `map`: the limit of the road the car is on, from a map file on the head
+  unit (`src/limit_map.h`, `limits_file`). The app reads the car's GPS
+  position (`de.bmw.infotainment.navigation.Positioning`) and sends it once
+  a second (`{"cmd":"position"}`); the service takes the nearest road within
+  25 m whose direction agrees with the way the car moved, shows a new limit
+  once two fixes in a row agree on it, keeps the one shown through 4 s on no
+  road, and shows none once no fix came for 3 s. The file is California's,
+  made from OpenStreetMap by `tools/limits/build_limits.py`
+  ([how](../../tools/limits/README.md)): 983,751 roads, 46 MB, read at the
+  first fix. OpenStreetMap has a posted limit for 92–97 % of California's
+  freeways, 63–93 % of its primary roads, about 40 % of its tertiary roads
+  and under 10 % of its residential streets; a residential street without
+  one gets 25 mph, the law's limit there (Vehicle Code 22352), and the
+  other roads without one are left out. © OpenStreetMap contributors, Open
+  Database License (`LICENSES/ODbL-1.0.txt`, installed with the tool).
+- `auto` (the default): the centre screen's while it has one, the map
+  file's otherwise. It no longer asks the phone: in the G20 this fork is
+  for, Apple Maps drew none.
 
 The reader's shapes are drawn ahead of time from Inter, Roboto and Overpass
 (`tools/speed_signs.py`; SIL Open Font License 1.1,
-`LICENSES/OFL-1.1.txt`). The status line's `speed_source` names the way,
-`speed` the limit.
+`LICENSES/OFL-1.1.txt`). The status line's `speed_source` names the way
+(`screen`, `phone`, `data` for the map file), `speed` the limit, and `gps`
+what the map file's way has: `no_gps` (no fix from the app), `no_data` (no
+map file), `off_road` or `road`.
 
 **The car's picture.** While the map is to show on the cluster and no
 phone's map is there, the picture in `car_picture_file` is in the map's
@@ -342,6 +359,36 @@ the phone's map, so the map covers it as it comes and uncovers it as it
 goes. While BMW's navigation guides a route of its own, BMW's map is back.
 The app's **Show my car when there is no map** turns it off and on. To put
 another car there, draw `pictures/car.pam` with `tools/make_car.py`.
+
+**Video on the cluster.** The video playing in the
+[YouTube app](https://github.com/enjoyposterstore-gif/ridetube) in the
+middle of the cluster, in the map's place, while the car is in P
+(`src/cluster_video.h`). That app's decoder writes its frames (I420) to
+`/dev/shm/mgu-video-ridetube` for the renderer of its page on the centre
+screen, as `nobody` and readable by `nobody` only, and only while that page
+shows a video. `woc-video`, a process of its own
+(`waze-on-cluster-video.service`, as `nobody`), reads the newest frame, fits
+it into the map's 1088x480 with black bars and sends it to the cluster
+renderer as one more layer of `map`, over the phone's map. The sound is
+YouTube's own.
+
+It shows nothing unless three things hold, each checked by another process:
+
+1. The app says the video is wanted and the car is in P
+   (`{"cmd":"video","on":"1","parked":"1"}`), once a second. The app reads
+   the gear from `VehicleInformation` (`statusGearboxDrive`,
+   `DataPowerTrain2`) and the speed from `Vehicle2`, and takes anything but a
+   known P at under 3 km/h as not parked (`car_inputs.js`).
+2. The map service heard so within 2.5 s: only then does it write its gate,
+   `/run/waze-on-cluster/video-gate`, once a second (`src/video_gate.h`).
+3. `woc-video` finds the gate younger than 3 s, four times a second.
+
+So the map is back within 3 s of any of them stopping, and at once when the
+car leaves P: the app says so on the gear's change and the service removes
+the gate. The app's page has the button and the steering wheel button's
+lesson; the status line's `video` is `showing`, `waiting` (no frames),
+`starting`, `off` or `not_running`, and `video_gate` says why the gate is
+shut (`off`, `not_parked`, `no_app`).
 
 **BMW's own route.** While BMW's navigation guides a route of its own, the
 map is off on the cluster, so it shows BMW's map and route,
@@ -808,6 +855,7 @@ as few as it safely can, and native code where it can:
 | Service | Runs | As |
 |---|---|---|
 | `waze-on-cluster` | the render (C++) | `hmi_5000` |
+| `waze-on-cluster-video` | YouTube's video on the cluster, in P (`woc-video`, C++); idle unless the gate is open | `nobody` |
 | `waze-on-cluster-patchd` | the patches and settings (`patchd.js`) and the DLT capture (`dlt_capture.js`) | root |
 | `waze-on-cluster-recovery` | boot recovery's watcher (`woc-recovery`, Rust; `recovery.js` for each start's boot decision) | root |
 | `waze-on-cluster-journal` | the journal keeper and the samples (`woc-journal`, Rust), from 10 s after boot | dynamic user |

@@ -180,8 +180,29 @@ const hmiContexts = [];
 let displayLanguage = null;
 let sessionUser = '';
 const GUEST = 'de.bmw.infotainment.personalization.UserAccountManager.guest';
+/* The car's own signals (src/car_inputs.js): the gear, the speed and the
+ * steering wheel's skip rocker; no position. set(v) is a change. */
+class CarField {
+    constructor(value) { this.value = value; this.subs = []; }
+    subscribe(fn) { this.subs.push(fn); return Promise.resolve(); }
+    getValue() { return Promise.resolve(this.value); }
+    set(v) { this.value = v; this.subs.forEach((fn) => fn(v)); }
+}
+const car = {
+    'de.bmw.infrastructure.VehicleInformation': { statusGearboxDrive: new CarField({ statusActualStageDrive: 'P' }) },
+    'de.bmw.infotainment.vehicle.Vehicle2': { statusCarSpeed2: new CarField({ speedVehicleCentreOfGravity: 0 }) },
+    'de.bmw.infotainment.controlelements.SteeringWheelPushButton': {
+        statusSearchSwitch1: new CarField({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 })
+    }
+};
+const carGear = (stage) => car['de.bmw.infrastructure.VehicleInformation'].statusGearboxDrive.set({ statusActualStageDrive: stage });
+const carSkip = (v) => car['de.bmw.infotainment.controlelements.SteeringWheelPushButton'].statusSearchSwitch1
+    .set({ operationPushButtonAudioAutomaticTuningSteeringWheel: v });
+const CAR_INTERFACES = require('../src/car_inputs.js').INTERFACES;
 const someipBuilders = {
-    buildTypedProxy: (iface, instance) => Promise.resolve(iface === 'de.bmw.infotainment.personalization.SessionManager' ? {
+    buildTypedProxy: (iface, instance) => (CAR_INTERFACES.indexOf(iface) >= 0 ? (car[iface]
+        ? Promise.resolve(Object.assign({ init: () => Promise.resolve(), waitUntilAvailable: () => Promise.resolve() }, car[iface]))
+        : Promise.reject(new Error('not in this car'))) : Promise.resolve(iface === 'de.bmw.infotainment.personalization.SessionManager' ? {
         init: () => Promise.resolve(),
         waitUntilAvailable: () => Promise.resolve(),
         currentUserAccountReference: { getValue: () => Promise.resolve(sessionUser) }
@@ -192,8 +213,11 @@ const someipBuilders = {
             subscribe: (cb) => { displayLanguage = cb; hmiContexts.push(`${iface} ${instance}`); return Promise.resolve(); },
             getValue: () => Promise.resolve('ENGLISCH__UK')
         }
-    })
+    }))
 };
+/* the app's own files, away from the source tree */
+process.env.WOC_APP_DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'woc-page-data-'));
+process.env.WOC_APP_STATE_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'woc-page-state-'));
 
 const FAKE_MODULES = {
     'oap-sdk/src/core/OnlineApp.js': OnlineApp,
@@ -225,7 +249,9 @@ async function main() {
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocMapRestart Restart cluster map', 'wocMapRestartStatus ', 'wocLayoutsPending ', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: Off', 'wocTurnCardCp Turn card: Off', 'wocTurnCardShow Show an example', 'wocTurnCardHint ',
-        'wocSpeed Speed limit sign: Off', 'wocSpeedStatus Speed limit: \u2014', 'wocCar Show my car when there is no map', 'wocLogs Logs',
+        'wocSpeed Speed limit sign: Off', 'wocSpeedStatus Speed limit: \u2014', 'wocCar Show my car when there is no map',
+        'wocVideo Show YouTube on the cluster', 'wocVideoStatus Video: Off', 'wocVideoKey Choose a steering wheel button', 'wocVideoKeyStatus Steering wheel button: None chosen',
+        'wocLogs Logs',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Cluster map colours: Auto',
         'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
         'wocRestart Restart head unit', 'wocRestartStatus '],
@@ -262,7 +288,9 @@ async function main() {
     assert(/<component id="74" type="valueList" widget="LT_ValueList_Regular">\s*<property id="2" value="0"\/>/.test(XML));
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'Off']);
     assert.deepStrictEqual([components['42'].name, components['42'].rows.map((r) => r.ItemText.value)],
-        ['wocSpeed', ['Off', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps']]);
+        ['wocSpeed', ['Off', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps', 'From the map data']]);
+    assert.deepStrictEqual([widgets.wocVideo, widgets.wocVideoStatus, widgets.wocVideoKey, widgets.wocVideoKeyStatus],
+        ['LT_Button_2Row_1TextDyn', 'LT_Label_3Row_1TextDyn', 'LT_Button_2Row_1TextDyn', 'LT_Label_3Row_1TextDyn'], 'the video\'s rows, room for a long line');
     assert.strictEqual(components['42'].rows.length, SPEED_MODES.length, 'a row for each way');
     assert.deepStrictEqual([components['95'].name, components['95'].rows.map((r) => r.ItemText.value)], ['wocCpColours', ['Auto', 'Light', 'Dark']]);
     /* every info row reads "Name: Value" */
@@ -370,7 +398,7 @@ async function main() {
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocCapture', 'wocCar', 'wocCpSameView', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocLogs', 'wocLogsSave', 'wocMapRestart', 'wocProfile',
-            'wocRestart', 'wocTurnCardShow'],
+            'wocRestart', 'wocTurnCardShow', 'wocVideo', 'wocVideoKey'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
@@ -645,6 +673,84 @@ async function main() {
         console.log('ok   the speed limit sign: Automatic as shipped, each way through the render, the limit and whose sign it is on its line; ' +
             "the car's picture on as shipped, flipped through the render, its failure in the preview");
 
+        /* ---- the limit from the map data ---- */
+        await sleep(450);
+        speed.pick(4);
+        await until('from the map data', () => render.speedLimit === 'map' && speed.shown() === 'Speed limit sign: From the map data');
+        render.gps = 'no_gps';
+        render.sign('none');
+        await until('no position', () => speedLine.text === 'Speed limit: No GPS position from the car');
+        render.gps = 'road';
+        render.sign('data', 35);
+        await until('its limit', () => speedLine.text === 'Speed limit: 35 mph, from the map data');
+        speed.emit('focus', { row: 4 });
+        expectPreview(MAIN.wocSpeed.choices[4]);
+        await sleep(450);
+        speed.pick(1);
+        await until('automatic again', () => render.speedLimit === 'auto' && speed.shown() === 'Speed limit sign: Automatic');
+        render.gps = null;
+        render.sign('screen', 65);
+        console.log('ok   the speed limit from the map data: picked, its limit and a missing GPS position on its line');
+
+        /* ---- YouTube's video on the cluster and its steering wheel button ---- */
+        const video = byName.wocVideo, videoLine = byName.wocVideoStatus, key = byName.wocVideoKey, keyLine = byName.wocVideoKeyStatus;
+        await until('as shipped', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+            key.text === 'Choose a steering wheel button' && keyLine.text === 'Steering wheel button: None chosen');
+        render.received.length = 0;
+        carGear('D');
+        video.press();
+        await until('not outside P', () => videoLine.text === 'Video: Only with the car in P');
+        assert.deepStrictEqual(render.received, [], 'nothing asked of the map service');
+        carGear('P');
+        await sleep(450);
+        render.video = 'off';
+        render.announce(render.state, render.reason);
+        video.press();
+        await until('asked of the map service', () => render.count('video') >= 1);
+        /* its video service finds no frames yet */
+        render.video = 'waiting';
+        render.videoGate = 'open';
+        render.announce(render.state, render.reason);
+        await until('asked', () => render.count('video') >= 1 && video.text === 'Back to the map' &&
+            videoLine.text === 'Video: Play a video in YouTube on the centre screen');
+        assert.deepStrictEqual(render.received[0], { cmd: 'video', on: '1', parked: '1' });
+        render.video = 'showing';
+        render.announce(render.state, render.reason);
+        await until('showing', () => videoLine.text === 'Video: On the cluster');
+        await until('asked again each second', () => render.count('video') >= 2);
+        video.emit('focus', { value: 1 });
+        expectPreview(MAIN.wocVideo);
+        key.press();
+        await until('the lesson', () => keyLine.text === 'Press the button on the steering wheel now…');
+        carSkip(2);
+        carSkip(0);
+        await until('learned', () => keyLine.text === 'Steering wheel button: Skip up');
+        assert.strictEqual(video.text, 'Back to the map', 'the lesson itself turned nothing off');
+        key.emit('focus', { value: 1 });
+        expectPreview(MAIN.wocVideoKey);
+        await sleep(900);
+        carSkip(2);
+        carSkip(0);
+        const lastSent = (m) => JSON.stringify(render.received.slice(-1)) === JSON.stringify([m]);
+        await until('the button turns it off', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+            lastSent({ cmd: 'video', on: '0', parked: '1' }));
+        await sleep(900);
+        carSkip(2);
+        carSkip(0);
+        await until('and on again', () => video.text === 'Back to the map');
+        carGear('D');
+        await until('the car leaves P: the map at once', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+            lastSent({ cmd: 'video', on: '0', parked: '0' }));
+        carGear('P');
+        render.video = 'off';
+        render.videoGate = 'off';
+        render.announce(render.state, render.reason);
+        const asked = render.count('video');
+        await sleep(1200);
+        assert.strictEqual(render.count('video'), asked, 'back in P: nothing asked until the driver asks');
+        console.log('ok   YouTube on the cluster: only in P, asked each second, its state on its line; a steering wheel button learned turns it on and off; ' +
+            'the map is back the moment the car leaves P');
+
         /* Off: the map's row Off; the turn box, the sign and the car's
          * picture greyed, as they were; saved; Cluster again */
         await until('the cluster', () => showOn.shown() === 'Show on: Cluster' && showOn.enabled === true && byName.wocGuide.enabled === true);
@@ -743,8 +849,11 @@ async function main() {
             'a switch moves the render to the other profile\'s or the shared settings; unticked, the shared ones back; empty reads grey the page under the line until the profile reads again');
 
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
-        await until('sockets closed', () => render._clients.size === 0 && patch._clients.size === 0);
-        console.log('ok   hiding the page closes both sockets');
+        await until('patchd let go', () => patch._clients.size === 0);
+        await sleep(100);
+        assert.strictEqual(render._clients.size, 1, 'the map service\'s stays: the car\'s position and the video go through it');
+        assert.strictEqual(render.connections, 1, 'the one it had from the start');
+        console.log('ok   hiding the page closes patchd\'s socket and keeps the map service\'s, for the car\'s data');
 
         render.stream(false);
         patch.announce('patched', 'high', null);
@@ -752,6 +861,7 @@ async function main() {
          * in effect (the shared ones, on the cluster): the page opened, it is
          * moved to them */
         render.cluster = 0;
+        render.announce(render.state, render.reason);
         render.received.length = 0;
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
         await until('page reads the current state', () => status.text === 'Status: Patched' && byName.wocMap.text === 'Cluster map: Waiting for the phone');
@@ -765,7 +875,7 @@ async function main() {
         const B = 'a1b2c3d4-0000-4000-8000-000000000002';
         patch.own[B] = Object.assign({}, patch.map, { cluster: 0 });
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
-        await until('hidden', () => render._clients.size === 0 && patch._clients.size === 0);
+        await until('hidden', () => patch._clients.size === 0);
         sync._pollMs = 600000;
         await until('no read on its way', () => !sync._polling);
         clearTimeout(sync._timer);

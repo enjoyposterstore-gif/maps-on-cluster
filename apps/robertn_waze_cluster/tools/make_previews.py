@@ -129,6 +129,28 @@ def draw_preview(name):
         car(321, 209, 68)
         arrow(431, 210, 90, 0)
         sign(650, 210, 190)
+    elif name == 'speed-map':
+        # a place on the map, and the sign of its road
+        circle(300, 172, 62, WHITE, PANEL, 9)
+        draw.polygon([(round(a*S), round(b*S)) for a, b in ((246, 204), (354, 204), (300, 318))], WHITE)
+        circle(300, 172, 24, RED, RED)
+        arrow(431, 210, 90, 0)
+        sign(650, 210, 190)
+    elif name == 'video':
+        cluster(210, enabled=False)
+        rect(478-92, 210-58, 184, 116, 14, WHITE, PANEL, 5)
+        draw.polygon([(round(a*S), round(b*S)) for a, b in ((456, 178), (456, 242), (512, 210))], RED)
+    elif name == 'video-key':
+        # the steering wheel, one of its buttons lit, and the video it turns on
+        circle(330, 210, 138, WHITE, None, 13)
+        circle(330, 210, 44, WHITE, PANEL, 7)
+        line(196, 210, 286, 210, width=11)
+        line(374, 210, 464, 210, width=11)
+        line(330, 254, 330, 344, width=11)
+        rect(395, 190, 42, 40, 9, RED, RED, 3)
+        arrow(520, 210, 76, 0)
+        rect(640, 152, 184, 116, 14, WHITE, PANEL, 5)
+        draw.polygon([(round(a*S), round(b*S)) for a, b in ((710, 178), (710, 242), (766, 210))], RED)
     elif name == 'off':
         cluster(210, enabled=False)
         line(311, 358, 645, 62, colour=RED, width=12)
@@ -202,7 +224,7 @@ def shrink(picture):
 
 NAMES = ('cluster off profile turn-box card-off card-bottom card-top card-carplay example logs '
          'phone-patch phone-unpatch day night auto same-view restart '
-         'speed speed-screen speed-phone car').split()
+         'speed speed-screen speed-phone speed-map car video video-key').split()
 
 # Supersample the strokes. A small palette keeps the shipped PNGs compact.
 for name in sys.argv[1:] or NAMES:

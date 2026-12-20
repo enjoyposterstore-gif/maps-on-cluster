@@ -29,7 +29,7 @@ ExtrasSetting::ExtrasSetting(const std::string &speed_conf, const std::string &c
     : path_(state_path)
 {
     if (!SpeedChoice::parse(speed_conf, &speed_))
-        log_warn("speed_limit must be off, auto, screen or phone, not \"%s\": auto", speed_conf.c_str());
+        log_warn("speed_limit must be off, auto, screen, map or phone, not \"%s\": auto", speed_conf.c_str());
     if (!on_off(car_conf, &car_))
         log_warn("car_picture must be 0 or 1, not \"%s\": 1", car_conf.c_str());
     std::ifstream f(path_);

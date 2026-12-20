@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=waze-on-cluster: YouTube's video on the cluster, in P, when the app asks for it
+RequiresMountsFor=/var/opt
+# The shared cluster renderer draws the video in the map's place; its socket
+# starts it at the first connection. This binary connects only while the map
+# service's gate (/run/waze-on-cluster/video-gate) is open.
+Wants=cluster-render.socket
+After=local-fs.target cluster-render.socket
+
+[Service]
+# YouTube's decoder (ytdec) writes its frames to /dev/shm/mgu-video-ridetube
+# as nobody, mode 0600: only nobody reads them. tm_oap_app opens the
+# renderer's socket. The map service (hmi_5000) writes the gate this reads,
+# mode 0644 in its world-traversable runtime directory.
+User=nobody
+SupplementaryGroups=tm_oap_app
+# Its state (off, waiting, starting or showing, and why), read by the map
+# service for the app's page.
+RuntimeDirectory=waze-on-cluster-video
+RuntimeDirectoryMode=0755
+ExecStart=/var/opt/waze-on-cluster/current/woc-video
+Slice=standard.slice
+MemoryLimit=64M
+CPUQuota=50%
+TasksMax=16
+LimitCORE=1
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# recmgr names this service (component.json), so its end does not restart the
+# head unit; the restarts stay clear of systemd's start limit.
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Install]
+WantedBy=multi-user.target

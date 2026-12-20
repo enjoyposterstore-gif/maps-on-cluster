@@ -29,11 +29,15 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <fstream>
+#include <map>
+#include <string>
 #include <poll.h>
 #include <pthread.h>
 #include <pwd.h>
@@ -68,6 +72,8 @@
 #include "screen_speed.h"
 #include "speed_choice.h"
 #include "speed_sign.h"
+#include "limit_map.h"
+#include "video_gate.h"
 #include "video_producer.h"
 #include "yuv_atlas.h"
 
@@ -93,7 +99,8 @@ const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.
  * (cluster_nav_view.h), "" when nothing keeps them away; limit: the speed
  * limit known now, on our sign or the phone's (0: none). */
 std::string status_line(const FeedStatus &s, const TurnCardSetting &card, const char *turn_card_blocked,
-                        const ExtrasSetting &extras, const SpeedChoice &speed, int limit, const CarPicture &car)
+                        const ExtrasSetting &extras, const SpeedChoice &speed, int limit, const CarPicture &car,
+                        const std::string &car_side)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -107,7 +114,7 @@ std::string status_line(const FeedStatus &s, const TurnCardSetting &card, const 
            ",\"speed_limit\":" + json_escape(extras.speed_name()) + ",\"speed_source\":" + json_escape(speed.source()) +
            ",\"speed\":" + std::to_string(limit) +
            ",\"car_picture\":" + (extras.car() ? "1" : "0") + ",\"car_shown\":" + (car.shown() ? "1" : "0") +
-           (car.error().empty() ? std::string() : ",\"car_error\":" + json_escape(car.error())) +
+           (car.error().empty() ? std::string() : ",\"car_error\":" + json_escape(car.error())) + car_side +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
            /* only while BMW's own route keeps the map away */
@@ -116,10 +123,90 @@ std::string status_line(const FeedStatus &s, const TurnCardSetting &card, const 
            (s.hosted ? ",\"hosted\":1" : "") + "}";
 }
 
+/* What the app tells of the car: its GPS fixes, for the speed limits in
+ * the map file (limit_map.h), and whether YouTube's video is wanted on the
+ * cluster with the car in P (video_gate.h, cluster_video.h). The map file is
+ * read at the first fix. */
+struct CarSide {
+    LimitMap limits;
+    LimitTrack track{&limits};
+    VideoGate gate;
+    std::string limits_path, video_state_path;
+    bool limits_tried = false;
+    int64_t fixes = 0;
+    CarSide(const std::string &limits_file, const std::string &gate_file, const std::string &video_state)
+        : gate(gate_file), limits_path(limits_file), video_state_path(video_state)
+    {
+    }
+    void position(double lat, double lon, double kmh, int64_t now)
+    {
+        if (!limits_tried) {
+            limits_tried = true;
+            std::string err;
+            if (limits.load(limits_path, &err))
+                log_info("speed limits: %zu tiles of the map from %s", limits.tiles(), limits_path.c_str());
+            else
+                log_warn("speed limits: no map data: %s", err.c_str());
+        }
+        if (!fixes++)
+            log_info("speed limits: the first GPS fix from the app");
+        track.fix(lat, lon, kmh, now);
+    }
+    /* woc-video's state line: its first word and the rest */
+    void video_state(std::string *state, std::string *reason) const
+    {
+        std::ifstream f(video_state_path);
+        std::string line;
+        if (!std::getline(f, line) || line.empty()) {
+            *state = "not_running";
+            reason->clear();
+            return;
+        }
+        const size_t sp = line.find(' ');
+        *state = line.substr(0, sp);
+        *reason = sp == std::string::npos ? std::string() : line.substr(sp + 1);
+    }
+    /* woc-video's own journal is not among those the native journal keeper
+     * keeps (woc-journal's list of units is the original's), so what it
+     * does and why is said here, in this service's, when it changes. */
+    void log_video(int64_t now)
+    {
+        std::string vs, vr;
+        video_state(&vs, &vr);
+        const std::string line = vs + (vr.empty() ? std::string() : " (" + vr + ")") + ", the gate " + gate.why(now);
+        if (line != video_said_) {
+            log_info("video on the cluster: %s", line.c_str());
+            video_said_ = line;
+        }
+    }
+    std::string video_said_;
+    std::string status(int64_t now) const
+    {
+        std::string vs, vr;
+        video_state(&vs, &vr);
+        return ",\"gps\":" + json_escape(track.state(now)) + ",\"limits\":" + std::to_string(limits.tiles()) +
+               ",\"video\":" + json_escape(vs) + (vr.empty() ? std::string() : ",\"video_reason\":" + json_escape(vr)) +
+               ",\"video_gate\":" + json_escape(gate.why(now));
+    }
+};
+
+bool number(const std::map<std::string, std::string> &msg, const char *key, double *out)
+{
+    auto it = msg.find(key);
+    if (it == msg.end() || it->second.empty())
+        return false;
+    char *end = nullptr;
+    const double v = std::strtod(it->second.c_str(), &end);
+    if (!end || *end || !std::isfinite(v))
+        return false;
+    *out = v;
+    return true;
+}
+
 class Server : public Control::Handler {
 public:
-    Server(MapFeeds *feeds, GuideSetting *guide, TurnCardSetting *card, ExtrasSetting *extras)
-        : feeds_(feeds), guide_(guide), card_(card), extras_(extras)
+    Server(MapFeeds *feeds, GuideSetting *guide, TurnCardSetting *card, ExtrasSetting *extras, CarSide *car_side)
+        : feeds_(feeds), guide_(guide), card_(card), extras_(extras), car_side_(car_side)
     {
     }
     void set_control(Control *c) { control_ = c; }
@@ -170,6 +257,28 @@ public:
             log_info("speed limit: %s", extras_->speed_name());
         } else if (cmd == "car" && on != msg.end() && extras_->set_car(on->second)) {
             log_info("the car's picture: %s", extras_->car() ? "on" : "off");
+        } else if (cmd == "position") {
+            /* the car's GPS, about once a second: lat, lon (degrees), kmh
+             * (optional) */
+            double lat = 0, lon = 0, kmh = -1;
+            if (number(msg, "lat", &lat) && number(msg, "lon", &lon) && std::fabs(lat) <= 90 && std::fabs(lon) <= 180 &&
+                (lat != 0 || lon != 0)) {
+                if (!number(msg, "kmh", &kmh))
+                    kmh = -1;
+                car_side_->position(lat, lon, kmh, now_ms());
+            } else if (!bad_fix_said_) {
+                bad_fix_said_ = true;
+                log_warn("control: a position without a usable lat and lon");
+            }
+        } else if (cmd == "video" && on != msg.end() && msg.count("parked")) {
+            /* YouTube's video on the cluster wanted (on) and the car in P
+             * (parked), once a second while wanted (video_gate.h) */
+            const bool want = on->second == "1", parked = msg.at("parked") == "1";
+            if (want != video_want_ || parked != video_parked_)
+                log_info("video: %s, %s", want ? "wanted" : "not wanted", parked ? "the car in P" : "the car not in P");
+            video_want_ = want;
+            video_parked_ = parked;
+            car_side_->gate.ask(want, parked, now_ms());
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
         }
@@ -231,6 +340,8 @@ private:
     GuideSetting *guide_;
     TurnCardSetting *card_;
     ExtrasSetting *extras_;
+    CarSide *car_side_;
+    bool bad_fix_said_ = false, video_want_ = false, video_parked_ = false;
     CardChoice choice_;
     Control *control_ = nullptr;
     std::string test_layout_;
@@ -538,7 +649,8 @@ int serve(Config cfg)
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
     feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
     ExtrasSetting extras(cfg.str("speed_limit"), cfg.str("car_picture"), cfg.str("extras_state_file"));
-    Server server(&feed, &guide, &card, &extras);
+    CarSide car_side(cfg.str("limits_file"), cfg.str("video_gate_file"), cfg.str("video_state_file"));
+    Server server(&feed, &guide, &card, &extras, &car_side);
     Control control(&server);
     server.set_control(&control);
     if (!control.listen(cfg.str("socket_path"), (unsigned)std::strtoul(cfg.str("socket_mode").c_str(), nullptr, 8),
@@ -575,6 +687,7 @@ int serve(Config cfg)
     ScreenSpeed screen_speed;
     SpeedReader cluster_sign;
     SpeedChoice speed;
+    const char *last_gps = "no_gps";
     std::vector<uint8_t> sign_frame;
     uint32_t map_w = vc.tex_width, map_h = vc.tex_height;   /* the newest picture's size */
     int64_t cluster_sign_ms = 0;
@@ -731,7 +844,18 @@ int serve(Config cfg)
         seen.carplay = alt_state == AltScreen::Connected && !map_aa;
         seen.screen = screen_speed.limit(now);
         seen.cluster = cluster_sign.limit(now);
+        seen.data = car_side.track.limit(now);
         speed.tick(extras.speed(), seen, now);
+        car_side.gate.tick(now);
+        {
+            const char *gps = car_side.track.state(now);
+            if (std::strcmp(gps, last_gps)) {
+                log_info("speed limits: %s", !std::strcmp(gps, "road") ? "on a road the map has a limit for"
+                                             : !std::strcmp(gps, "off_road") ? "on no road the map has a limit for"
+                                             : !std::strcmp(gps, "no_gps") ? "no GPS fix from the app" : "no map data");
+                last_gps = gps;
+            }
+        }
         screen_speed.want(speed.grab());
         feed.set_speed_limit(speed.sign());
         const int limit = speed.sign() ? speed.sign() : speed.ask() ? seen.cluster : 0;
@@ -778,12 +902,13 @@ int serve(Config cfg)
                                  turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()),
-                                 extras, speed, limit, car);
+                                 extras, speed, limit, car, car_side.status(now));
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */
             if (status_log.due(fs, now))
                 log_info("status %s", status.c_str());
+            car_side.log_video(now);
             server.report(status);
             last_status_report = now;
         } else {

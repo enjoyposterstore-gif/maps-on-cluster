@@ -786,6 +786,34 @@ async function main() {
         ctrl.close();
     });
 
+    await check('the page closed and the render\'s connection held for the car\'s data: another profile\'s settings go through it, no second connection', async () => {
+        await until('none left', () => render._clients.size === 0);
+        let who = 'driverHeldA';
+        const ctrl = new WazeClusterControl({ renderPath: RSOCK, patchPath: PSOCK, retryMs: 50 });
+        ctrl.holdRender(true);
+        await until('held', () => ctrl.render.connected() && ctrl.renderStatus !== null);
+        const heldSync = new ProfileSync({ control: ctrl, readProfile: () => Promise.resolve(who), patchPath: PSOCK, renderPath: RSOCK,
+            pollMs: POLL, log: quiet() });
+        heldSync.start();
+        await until('A in effect', () => heldSync.profile === 'driverHeldA');
+        await heldSync.setOwn(true);
+        /* A's own settings: the map off */
+        patch.map = settings(0);
+        render.cluster = 0;
+        const before = render.connections;
+        render.received.length = 0;
+        who = 'driverHeldB';
+        await until('B in effect', () => heldSync.profile === 'driverHeldB' && heldSync.own === false);
+        await until('render moved', () => render.received.length === 1);
+        assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '1' }]);
+        await sleep(60);
+        assert.strictEqual(render.connections, before, 'through the held connection: the render takes one owner');
+        assert.strictEqual(ctrl.render.connected(), true);
+        heldSync.stop();
+        ctrl.holdRender(false);
+        await until('let go', () => render._clients.size === 0);
+    });
+
     await check('background polling backs off when SessionManager has no user and resets on page load', async () => {
         let count = 0;
         const times = [];

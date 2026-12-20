@@ -6,15 +6,22 @@
  *   owner -> tool  {"cmd":"cluster","on":"0"|"1"}  the map on the cluster off or on
  *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
  *                  {"cmd":"turn_card","mode":"off"|"bottom"|"top"|"phone"}  the turn card (turn_card_setting.h)
- *                  {"cmd":"speed","mode":"off"|"auto"|"screen"|"phone"}  the speed limit sign (speed_choice.h)
+ *                  {"cmd":"speed","mode":"off"|"auto"|"screen"|"phone"|"map"}  the speed limit sign (speed_choice.h)
+ *                  {"cmd":"position","lat":...,"lon":...,"kmh":...}  the car's GPS fix, degrees, about once a
+ *                  second, for the limits in the map file (limit_map.h)
+ *                  {"cmd":"video","on":"0"|"1","parked":"0"|"1"}  YouTube's video on the cluster wanted, the
+ *                  car in P: once a second while wanted (video_gate.h)
  *                  {"cmd":"car","on":"0"|"1"}  the car's picture while no map is there (car_picture.h)
  *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...}  what the card shows
  *                  (turn_card.h's kinds; "exit": a roundabout's, in degrees); kind "none": nothing
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"turn_card":"off"|"bottom"|"top","carplay_card":0|1,
- *                   "speed_limit":"off"|"auto"|"screen"|"phone","speed":...,
- *                   "speed_source":"off"|"no_map"|"none"|"screen"|"phone",
- *                   "car_picture":0|1,"car_shown":0|1,"car_error":...}
+ *                   "speed_limit":"off"|"auto"|"screen"|"phone"|"map","speed":...,
+ *                   "speed_source":"off"|"no_map"|"none"|"screen"|"phone"|"data",
+ *                   "car_picture":0|1,"car_shown":0|1,"car_error":...,
+ *                   "gps":"no_gps"|"no_data"|"off_road"|"road","limits":<tiles of the map file>,
+ *                   "video":"not_running"|"off"|"waiting"|"starting"|"showing","video_reason":...,
+ *                   "video_gate":"off"|"not_parked"|"no_app"|"open"}
  *                  carplay_card only when the phone's full layout is available; 1 turns the overlay off
  *                  {"ev":"log","line":...}
  *

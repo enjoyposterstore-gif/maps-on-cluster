@@ -619,6 +619,12 @@ class ProfileSync extends EventEmitter {
             return undefined;
         }
         const cmds = renderCommands(s);
+        /* the page closed and the render's connection held for the car's
+         * data (control.holdRender): the render takes one owner, this one */
+        if (c && c.render.connected()) {
+            cmds.forEach((m) => c.render.send(m));
+            return undefined;
+        }
         /* the render down or owned by another: its next start reads the saved settings */
         const sock = net.connect(this._renderPath);
         const end = setTimeout(() => sock.destroy(), RENDER_HOLD_MS * 3);

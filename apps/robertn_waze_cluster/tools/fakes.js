@@ -62,7 +62,8 @@ class LineServer extends EventEmitter {
         this.received = [];
         this.backlog = [];
         this._clients = new Set();
-        this._server = net.createServer((socket) => this._onClient(socket));
+        this.connections = 0;   /* taken since it began */
+        this._server = net.createServer((socket) => { this.connections++; this._onClient(socket); });
     }
 
     listen() {
@@ -143,6 +144,10 @@ class FakeRender extends LineServer {
         this.speedLimit = 'auto';   /* as shipped; null: a tool without the sign */
         this.speedSource = 'no_map';
         this.speed = 0;
+        this.gps = null;        /* 'no_data' | 'no_gps' | 'off_road' | 'road'; null: a tool before the map data */
+        this.video = null;      /* woc-video's state; null: a tool before the video */
+        this.videoGate = 'off';
+        this.videoReason = null;
         this.carPicture = 1;   /* as shipped; null: a tool without the picture */
         this.carShown = 0;
         this.carError = null;
@@ -180,6 +185,11 @@ class FakeRender extends LineServer {
         if (this.speedLimit !== null) {
             const off = this.speedLimit === 'off';
             Object.assign(s, { speed_limit: this.speedLimit, speed_source: off ? 'off' : this.speedSource, speed: off ? 0 : this.speed });
+        }
+        if (this.gps !== null) s.gps = this.gps;
+        if (this.video !== null) {
+            Object.assign(s, { video: this.video, video_gate: this.videoGate });
+            if (this.videoReason) s.video_reason = this.videoReason;
         }
         if (this.carPicture !== null) {
             Object.assign(s, { car_picture: this.carPicture, car_shown: this.carShown });
@@ -232,7 +242,7 @@ class FakeRender extends LineServer {
                 this._broadcast(this._status());
             }
         }
-        if (msg.cmd === 'speed' && this.speedLimit !== null && ['off', 'auto', 'screen', 'phone'].includes(msg.mode)) {
+        if (msg.cmd === 'speed' && this.speedLimit !== null && ['off', 'auto', 'screen', 'phone', 'map'].includes(msg.mode)) {
             this.speedLimit = msg.mode;
             this._broadcast(this._status());
         }
