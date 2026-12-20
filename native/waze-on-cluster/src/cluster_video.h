@@ -73,9 +73,10 @@ public:
     static const unsigned kW = 1088, kH = 480;
     /* The frames sent, stretched over the place by the renderer: the link to
      * the cluster carries about 5500 KB a second for all layers together
-     * (cluster-render README "Upload budget"), 7 frames of 1088x480 a second
-     * and 28 of these. */
-    static const unsigned kPicW = 544, kPicH = 240;
+     * (cluster-render README "Upload budget"): 7 frames of 1088x480 a second,
+     * 28 of 544x240 (smooth, but soft when stretched twofold) and 18 of
+     * these, of the place's shape. */
+    static const unsigned kPicW = 672, kPicH = 296;
     /* a repeat of the last frame this often while no new one comes (a
      * paused video), so the renderer never stalls the layer */
     static const int64_t kRepeatMs = 2000;

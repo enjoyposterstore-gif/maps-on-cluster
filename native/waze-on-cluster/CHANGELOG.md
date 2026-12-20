@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.23.0
+
+YouTube's video on the cluster is sharper: its frames are 672x296 instead of
+544x240, about 18 a second instead of 28.
+
 ## 0.22.0
 
 YouTube's video on the cluster is smoother: its frames go to the cluster at

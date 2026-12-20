@@ -218,8 +218,8 @@ int main()
         ok("wanted: a video layer over the map, the whole place, hiding what is under it",
            l && l->params.visible && l->params.klass == crs::Klass::Overlay && l->params.exclusive && l->params.rect.w == 1088 && l->params.rect.h == 480);
         /* the link to the cluster carries about 5500 KB a second for every layer together: a 1088x480
-         * frame (783 KB) comes to 7 a second, a 544x240 one stretched over the place to 28 */
-        ok("the frames are a quarter of the place's pixels, stretched over it", ClusterVideo::kPicW == 544 && ClusterVideo::kPicH == 240 &&
+         * frame (783 KB) comes to 7 a second, a 544x240 one to 28 but soft; 672x296 (298 KB) to 18 */
+        ok("the frames are smaller than the place and of its shape, stretched over it", ClusterVideo::kPicW == 672 && ClusterVideo::kPicH == 296 &&
            l && static_cast<const crs::VideoLayer *>(l)->frame_bytes() == (size_t)ClusterVideo::kPicW * ClusterVideo::kPicH * 3 / 2);
         ok("wanted: it takes the place from BMW's own map", l && l->params.contend && r.port.requests >= 1);
         ok("wanted: shown, and it says so", v.shown() && !strcmp(v.state(), "showing"));
