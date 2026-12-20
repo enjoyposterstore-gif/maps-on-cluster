@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.19.0
+
+A fork for a 3 Series (G20) with iDrive 7 and no head-up display.
+
+A US speed limit sign over the cluster map (`speed_limit`): read off the
+map on the centre screen, or drawn by the phone when its cluster page is
+asked for with `showSpeedLimit=yes`. `auto` uses whichever works.
+
+While no phone's map is there, the car's picture is in the middle of the
+cluster (`car_picture`), in place of BMW's map; BMW's map is back while its
+own route guides.
+
+The map no longer goes on the head-up display, and iDrive 8 is refused.
+
 ## 0.18.3
 
 The boot check waits for an ongoing restore to finish if a stop arrives

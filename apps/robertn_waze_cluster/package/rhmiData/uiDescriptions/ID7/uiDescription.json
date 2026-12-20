@@ -95,26 +95,6 @@
             },
             {
               "ItemText": {
-                "value": "HUD (experimental)",
-                "type": "Text"
-              },
-              "ItemSelectionText": {
-                "value": "HUD (experimental)",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Cluster and HUD (experimental)",
-                "type": "Text"
-              },
-              "ItemSelectionText": {
-                "value": "Cluster and HUD (experimental)",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
                 "value": "Off",
                 "type": "Text"
               },
@@ -395,6 +375,124 @@
             }
           ]
         },
+        "42": {
+          "type": "valueList",
+          "name": "wocSpeed",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            },
+            "Preview": {
+              "value": 70,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Speed limit sign",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Off",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "Off",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Automatic",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "Automatic",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "From the centre screen",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "From the centre screen",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Drawn by Apple Maps",
+                "type": "Text"
+              },
+              "ItemSelectionText": {
+                "value": "Drawn by Apple Maps",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "43": {
+          "type": "label",
+          "name": "wocSpeedStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Speed limit: —",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "44": {
+          "type": "checkBox",
+          "name": "wocCar",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Show my car when there is no map",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
         "39": {
           "type": "button",
           "name": "wocLogs",
@@ -412,263 +510,6 @@
             {
               "Text": {
                 "value": "Logs",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "71": {
-          "type": "separator",
-          "name": "wocSepHud",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {}
-          ]
-        },
-        "93": {
-          "type": "label",
-          "name": "wocHeadHud",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Head-up display",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "50": {
-          "type": "label",
-          "name": "wocHud",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "HUD map: —",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "61": {
-          "type": "checkBox",
-          "name": "wocHudKeep",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Keep HUD map over BMW's pop-ups",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": false,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "52": {
-          "type": "slider",
-          "name": "wocHudSize",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "TextDescription": {
-                "value": "Size: —",
-                "type": "Text"
-              },
-              "TextDescriptionVisible": {
-                "value": true,
-                "type": "Bool"
-              },
-              "MiddleIndicatorVisible": {
-                "value": false,
-                "type": "Bool"
-              },
-              "MinValue": {
-                "value": 0,
-                "type": "SInt"
-              },
-              "MaxValue": {
-                "value": 11,
-                "type": "SInt"
-              },
-              "NumberOfSteps": {
-                "value": 11,
-                "type": "SInt"
-              }
-            }
-          ]
-        },
-        "55": {
-          "type": "label",
-          "name": "wocHudPos",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Position: —",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "56": {
-          "type": "button",
-          "name": "wocHudLeft",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Move left",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "57": {
-          "type": "button",
-          "name": "wocHudRight",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Move right",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "58": {
-          "type": "button",
-          "name": "wocHudUp",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Move up",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "59": {
-          "type": "button",
-          "name": "wocHudDown",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Move down",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "60": {
-          "type": "button",
-          "name": "wocHudCentre",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Centre",
                 "type": "Text"
               }
             }

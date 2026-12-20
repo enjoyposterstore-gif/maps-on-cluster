@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.11.0
+
+A fork for a 3 Series (G20) with iDrive 7 and no head-up display.
+
+**Speed limit sign** puts a US speed limit sign over the cluster map. It is
+read from the map on the centre screen, or Apple Maps is asked to draw its
+own. **Automatic** uses whichever works, and the line under it says the
+limit and where it comes from.
+
+**Show my car when there is no map** puts your car's picture in the middle
+of the cluster while no phone map is there.
+
+The map no longer goes on the head-up display, and iDrive 8 is not
+supported.
+
 ## 0.10.1
 
 On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and

@@ -9,7 +9,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, SHOWN_ON, SHOWN_ON_ID8, MAP_COLOURS, TURN_CARD_MODES } = require('./waze_cluster_control.js');
+const { WazeClusterControl, SHOWN_ON, SPEED_MODES, MAP_COLOURS, TURN_CARD_MODES } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { MAIN, LOGS, HINTS } = require('./previews.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -40,16 +40,12 @@ const CP_TURN_CARD_NAME = 'wocTurnCardCp';
 const TURN_CARD_SHOW_NAME = 'wocTurnCardShow';
 const TURN_CARD_HINT_NAME = 'wocTurnCardHint';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
-const HEAD_HUD_NAME = 'wocHeadHud';
-const HUD_NAME = 'wocHud';
-const HUD_KEEP_NAME = 'wocHudKeep';
+const SPEED_NAME = 'wocSpeed';
+const SPEED_STATUS_NAME = 'wocSpeedStatus';
+const CAR_NAME = 'wocCar';
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
-const HUD_SIZE_NAME = 'wocHudSize';
-const HUD_POS_NAME = 'wocHudPos';
-const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp', down: 'wocHudDown' };
-const HUD_CENTRE_NAME = 'wocHudCentre';
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
@@ -124,19 +120,8 @@ class WazeClusterApp extends OnlineApp {
         });
     }
 
-    /* iDrive 8: the oap-sdk keeps package.json as packageJson there, as _packageJson on iDrive 7. */
-    _id8() {
-        return !this._packageJson && !!this.packageJson;
-    }
-
-    /* Show on's choices in their order on the page: iDrive 8's cluster always
-     * shows the map, so there the choice is the HUD map. */
-    _shownOnChoices() {
-        return this._id8() ? SHOWN_ON_ID8 : SHOWN_ON;
-    }
-
     _appInitialized() {
-        const pkg = this._packageJson || this.packageJson || {};
+        const pkg = this._packageJson || {};
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${pkg.version} starting`);
         this._profiles.start();
         if (!this.rhmiApplication) {
@@ -184,10 +169,9 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, LAYOUTS_PENDING_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_SAME_VIEW_OFF_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
-            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
-            .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
-                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL], LOGS_ROW_NAMES);
-        if (!this._id8()) names.push(PREVIEW_NAME, CP_TURN_CARD_NAME);
+            HEAD_GENERAL_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, SPEED_NAME, SPEED_STATUS_NAME, CAR_NAME,
+            CAPTURE_NAME, CAPTURE_STATUS, LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL, PREVIEW_NAME, CP_TURN_CARD_NAME]
+            .concat(LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
         if (missing.length) {
@@ -215,10 +199,10 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleGuidance();
         });
         this._bind(TURN_CARD_SHOW_NAME, () => this._control.showTurnCardExample());
-        this._bind(HUD_KEEP_NAME, () => {
+        this._bind(CAR_NAME, () => {
             /* as for the turn box: the render's answer decides the tick */
-            delete this._written[`selected:${HUD_KEEP_NAME}`];
-            this._control.toggleHudKeep();
+            delete this._written[`selected:${CAR_NAME}`];
+            this._control.toggleCarPicture();
             this._render();
         });
         this._bind(PROFILE_NAME, () => {
@@ -228,10 +212,10 @@ class WazeClusterApp extends OnlineApp {
             this._render();
         });
         // The SDK selects the item before the control can accept or refuse it.
-        [[SHOW_ON_NAME, this._shownOnChoices(), (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
+        [[SHOW_ON_NAME, SHOWN_ON, (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
             [CP_TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
+            [SPEED_NAME, SPEED_MODES, (v) => this._control.setSpeedMode(v)],
             [CP_COLOURS_NAME, MAP_COLOURS, (v) => this._control.setMapColours(v)]]
-            .filter(([name]) => name !== CP_TURN_CARD_NAME || !this._id8())
             .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._press(name, () => {
                 delete this._written[`cell:${name}:SelectedItem`];
                 set(values[ev && ev.row]);
@@ -239,31 +223,26 @@ class WazeClusterApp extends OnlineApp {
             })));
         /* the SDK writes a slider's new step after telling it: the step it
          * shows is written again after that */
-        [[HUD_SIZE_NAME, (step) => this._control.setHudSizeStep(step)], [AA_ZOOM_NAME, (step) => this._control.setZoomStep(step)]]
-            .forEach(([name, set]) => this._components[name].on('changed', (step) => {
-                if (step !== this._written[`cell:${name}:0:Value`]) {
-                    logger.info(`SLIDER ${name} ${step}`);
-                    delete this._written[`cell:${name}:0:Value`];
-                    set(step);
-                    setImmediate(() => this._render());
-                }
-            }));
-        Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._bind(HUD_MOVE_NAMES[dir], () => this._control.moveHud(dir)));
-        this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
+        this._components[AA_ZOOM_NAME].on('changed', (step) => {
+            if (step !== this._written[`cell:${AA_ZOOM_NAME}:0:Value`]) {
+                logger.info(`SLIDER ${AA_ZOOM_NAME} ${step}`);
+                delete this._written[`cell:${AA_ZOOM_NAME}:0:Value`];
+                this._control.setZoomStep(step);
+                setImmediate(() => this._render());
+            }
+        });
         this._bind(CAPTURE_NAME, () => this._control.capture());
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
         this._bind(LOGS_SAVE, () => this._logs.save());
-        if (!this._id8()) {
-            this._bindFocus(Object.keys(MAIN), (name, row) => {
-                this._focus = { name, row };
-                this._renderPreview();
-            });
-            this._bindFocus([CAPTURE_NAME, LOGS_SAVE, LOGS_URL].concat(LOGS_ROW_NAMES), (name) => {
-                this._logsFocus = name;
-                this._renderLogsPreview();
-            });
-        }
+        this._bindFocus(Object.keys(MAIN), (name, row) => {
+            this._focus = { name, row };
+            this._renderPreview();
+        });
+        this._bindFocus([CAPTURE_NAME, LOGS_SAVE, LOGS_URL].concat(LOGS_ROW_NAMES), (name) => {
+            this._logsFocus = name;
+            this._renderLogsPreview();
+        });
         // Presses also arrive as the application's raw 'userEvent'; both paths
         // land in _press, which keeps a press delivered twice to one.
         rhmi.on('userEvent', (ev) => {
@@ -511,7 +490,8 @@ class WazeClusterApp extends OnlineApp {
 
     _selectedRow(name) {
         const c = this._control;
-        if (name === SHOW_ON_NAME) return this._shownOnChoices().indexOf(c.shownOn());
+        if (name === SHOW_ON_NAME) return SHOWN_ON.indexOf(c.shownOn());
+        if (name === SPEED_NAME) return SPEED_MODES.indexOf(c.speedMode());
         if (name === CP_COLOURS_NAME) return MAP_COLOURS.indexOf(c.mapColours());
         return TURN_CARD_MODES.indexOf(c.turnCard());
     }
@@ -521,17 +501,11 @@ class WazeClusterApp extends OnlineApp {
         const index = this._selectedRow(name);
         this._writeCell(name, 'HeaderText', header, 'Text');
         const selected = Math.max(index, 0);
-        const key = `cell:${name}:${selected}:ItemText`;
-        const previous = this._written[key];
-        const choices = MAIN[name].choices;
-        const items = name === SHOW_ON_NAME && this._id8() ? SHOWN_ON_ID8.map((v) => choices[SHOWN_ON.indexOf(v)]) : choices;
-        items.forEach((choice, row) => {
+        MAIN[name].choices.forEach((choice, row) => {
             const item = row === 0 && index < 0 ? '—' : t(choice.label);
             this._writeCell(name, 'ItemText', item, 'Text', row);
-            if (!this._id8()) this._writeCell(name, 'ItemSelectionText', item, 'Text', row);
+            this._writeCell(name, 'ItemSelectionText', item, 'Text', row);
         });
-        // Hmi8 refreshes the closed label only when the selection is written.
-        if (this._id8() && previous !== this._written[key]) delete this._written[`cell:${name}:SelectedItem`];
         this._writeCell(name, 'SelectedItem', selected, 'UInt');
     }
 
@@ -588,9 +562,6 @@ class WazeClusterApp extends OnlineApp {
         const c = this._control;
         [[ENABLE_NAME, t('Patch')], [DISABLE_NAME, t('Remove patch')], [AA_ENABLE_NAME, t('Patch')], [AA_DISABLE_NAME, t('Remove patch')],
             [HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')],
-            [HEAD_HUD_NAME, t('Head-up display')],
-            [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
-            [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         this._write(MAP_NAME, c.mapText());
@@ -606,7 +577,7 @@ class WazeClusterApp extends OnlineApp {
         this._writeCell(AA_ZOOM_NAME, 'Value', c.zoomStep() === null ? 0 : c.zoomStep(), 'SInt', 0);
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
-        if (!this._id8()) this._writeValueList(CP_COLOURS_NAME, t('Cluster map colours'));
+        this._writeValueList(CP_COLOURS_NAME, t('Cluster map colours'));
         this._write(CP_SAME_VIEW_NAME, c.sameViewText());
         this._setSelected(CP_SAME_VIEW_NAME, c.sameView() === true);
         const sameViewOff = c.sameViewDroppedText();
@@ -629,7 +600,7 @@ class WazeClusterApp extends OnlineApp {
         this._setVisibleComp(WIFI_NAME, wifi !== '');
         this._write(WIFI_HINT_NAME, hint);
         this._setVisibleComp(WIFI_HINT_NAME, hint !== '');
-        const layoutsPending = this._id8() ? '' : c.layoutsPendingText();
+        const layoutsPending = c.layoutsPendingText();
         this._write(LAYOUTS_PENDING_NAME, layoutsPending);
         this._setVisibleComp(LAYOUTS_PENDING_NAME, layoutsPending !== '');
         const hide = c.hideGuidance();
@@ -647,48 +618,29 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        if (this._id8()) {
-            [TURN_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME]
-                .forEach((name) => this._setVisibleComp(name, false));
-        } else {
-            this._writeTurnCard();
-        }
+        this._writeTurnCard();
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
-        this._setVisibleComp(TURN_CARD_SHOW_NAME, !this._id8() && c.turnCard() !== 'phone');
+        this._setVisibleComp(TURN_CARD_SHOW_NAME, c.turnCard() !== 'phone');
         this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
         const cardHint = c.turnCardHint();
         this._write(TURN_CARD_HINT_NAME, cardHint);
         this._setVisibleComp(TURN_CARD_HINT_NAME, cardHint !== '');
-        this._write(HUD_NAME, c.hudText());
-        this._write(HUD_KEEP_NAME, t("Keep HUD map over BMW's pop-ups"));
-        this._setSelected(HUD_KEEP_NAME, c.hudKeepShown() === true);
-        this._setEnabled(HUD_KEEP_NAME, c.canKeepHud());
-        /* the size slider and the place buttons: greyed while the HUD is off
-         * or disabled (the HMI greys no label) */
-        const adjust = c.canChangeHudSize();
-        this._writeCell(HUD_SIZE_NAME, 'TextDescription', c.hudSizeText(), 'Text', 0);
-        if (c.hudSizeStep() !== null) {
-            this._writeCell(HUD_SIZE_NAME, 'Value', c.hudSizeStep(), 'SInt', 0);
-        }
-        this._setEnabled(HUD_SIZE_NAME, adjust);
-        this._write(HUD_POS_NAME, c.hudPositionText());
-        Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
-        this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
+        this._writeValueList(SPEED_NAME, t('Speed limit sign'));
+        this._setEnabled(SPEED_NAME, c.canSetSpeedMode());
+        this._write(SPEED_STATUS_NAME, c.speedText());
+        this._write(CAR_NAME, t('Show my car when there is no map'));
+        this._setSelected(CAR_NAME, c.carPicture() === true);
+        this._setEnabled(CAR_NAME, c.canSetCarPicture());
         this._renderPreview();
         this._renderLogsPreview();
     }
 
     _hint(name) {
         const c = this._control;
-        if (name.startsWith('wocHud')) {
-            if (c.hudOn() === false) {
-                return HINTS.hud;
-            }
-            if (c.hudDisabled()) {
-                return HINTS.hudDisabled;
-            }
+        if (name === CAR_NAME && c.carPictureFailed()) {
+            return HINTS.carPicture;
         }
-        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME].includes(name) && c.clusterOn() === false) {
+        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME, SPEED_NAME, CAR_NAME].includes(name) && c.clusterOn() === false) {
             return HINTS.cluster;
         }
         if (name === TURN_CARD_SHOW_NAME && c.turnCard() === 'off') {
@@ -704,7 +656,6 @@ class WazeClusterApp extends OnlineApp {
     }
 
     _renderPreview() {
-        if (this._id8()) return;
         const { name, row } = this._focus;
         const item = MAIN[name];
         // Opening a list need not send a new focus event for its saved row.
@@ -717,7 +668,6 @@ class WazeClusterApp extends OnlineApp {
     }
 
     _renderLogsPreview() {
-        if (this._id8()) return;
         let text;
         if (this._logsFocus === CAPTURE_NAME) {
             const c = this._control;
@@ -771,7 +721,7 @@ class WazeClusterApp extends OnlineApp {
         const rhmi = this.rhmiApplication;
         const bundle = rhmi.getResourceBundle();
         const show = async (image) => {
-            await this._components[LOGS_PREVIEW].setValue(0, this._id8() ? 'Graphic' : 'Illustration', image, 'ResourceId');
+            await this._components[LOGS_PREVIEW].setValue(0, 'Illustration', image, 'ResourceId');
             await rhmi.flush();
         };
         // A missing hotspot or a failed registration must never leave a
@@ -810,7 +760,7 @@ class WazeClusterApp extends OnlineApp {
         }
         fs.chmodSync(QR_DIR, 0o755);
         const file = path.join(QR_DIR, `qr_${this._qr.next++}.png`);
-        fs.writeFileSync(file, require('./qr.js').qrPng(url, this._id8()));
+        fs.writeFileSync(file, require('./qr.js').qrPng(url));
         fs.chmodSync(file, 0o644);
         return file;
     }

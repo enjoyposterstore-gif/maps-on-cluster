@@ -12,8 +12,11 @@
  * log backlog. Like the render, it maps on its own: stream(true) -> starting,
  * then showing the "map" page at 30 updates/s; stream(false) -> idle. The map
  * stays when the connection closes. With `statusDelayMs` set, its status
- * after a cluster or hud command comes that much later. guide -> the status with the new
+ * after a cluster command comes that much later. guide -> the status with the new
  * hide_bmw_guidance (none with `hide` null, as a tool before the switch).
+ * speed and car -> the status with the new speed_limit or car_picture (none
+ * with `speedLimit` or `carPicture` null, as a tool before them); sign(source,
+ * mph) is the speed limit sign found or gone.
  *
  * FakePatch speaks the patch daemon protocol: on connect the log backlog and
  * the current state; apply -> busy, then patched with the asked panel;
@@ -35,8 +38,8 @@
  * (a patchd restarting), or not at all with `profileMute` set (a patchd
  * before profiles); its status says whether any profile has own settings,
  * sent again `statusDelayMs` after a tick changes that;
- * cluster,
- * hud, hud-size, hud-pos and hud-keep-shown change `map`, and one that names
+ * cluster changes `map` (patchd also keeps the HUD's settings, of versions
+ * with the map on the HUD, and the app leaves them), and one that names
  * a profile and set ("profile", "own") other than the ones in effect is
  * refused as patchd refuses it (one naming none while a profile has own
  * settings too), with the settings in effect; one saved is answered
@@ -140,29 +143,17 @@ class FakeRender extends LineServer {
         this.reason = null;
         this.hide = 1;
         this.guideDisabled = 0;
-        /* the HUD: off by default; its state while on (hudState null: as the map) */
-        this.hud = 0;
-        this.cluster = 1;
-        this.hudState = null;
-        /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
-        this.hudKeep = 0;
-        /* iDrive 8 (idrive8()): the cluster draws the map itself */
-        this.native = false;
-        this.hudStandard = 0;
+        this.cluster = 1;   /* null: a tool without the field (one refused by its head unit) */
+        this.speedLimit = 'auto';   /* as shipped; null: a tool without the sign */
+        this.speedSource = 'no_map';
+        this.speed = 0;
+        this.carPicture = 1;   /* as shipped; null: a tool without the picture */
+        this.carShown = 0;
+        this.carError = null;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
         this.carplayCard = undefined;   /* 0 or 1 where the phone can draw the card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
-    }
-
-    /* iDrive 8's render: state native, the cluster always on, the turn box
-     * not held, the HUD's default 85 %, the HUD map as it is (hudState, else
-     * showing). */
-    idrive8() {
-        this.native = true;
-        this.guideDisabled = 1;
-        this.hudStandard = 85;
-        this._set('native', null, null, 'Shown by the cluster');
     }
 
     announce(state, reason) {
@@ -180,22 +171,30 @@ class FakeRender extends LineServer {
         }
     }
 
+    /* The speed limit sign found on either way, or none of them. */
+    sign(source, mph) {
+        this.speedSource = source;
+        this.speed = mph || 0;
+        this._broadcast(this._status());
+    }
+
     _status() {
         const s = { ev: 'status', state: this.state, target: this.target, page: this.page, reason: this.reason };
-        /* hud null: a tool without the HUD's fields (one refused by its head unit) */
-        if (this.hud !== null) {
-            const hudState = this.hudState || (this.native ? 'showing' : this.state);
-            Object.assign(s, { cluster: this.native ? 1 : this.cluster, hud: this.hud, hud_state: this.hud ? hudState : 'off',
-                hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
-            if (this.hudStandard) s.hud_standard_pct = this.hudStandard;
-            if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
+        if (this.cluster !== null) s.cluster = this.cluster;
+        if (this.speedLimit !== null) {
+            const off = this.speedLimit === 'off';
+            Object.assign(s, { speed_limit: this.speedLimit, speed_source: off ? 'off' : this.speedSource, speed: off ? 0 : this.speed });
+        }
+        if (this.carPicture !== null) {
+            Object.assign(s, { car_picture: this.carPicture, car_shown: this.carShown });
+            if (this.carError) s.car_error = this.carError;
         }
         /* turnCard null: a tool without the turn card */
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.carplayCard ? 'off' : this.turnCard;
         if (this.carplayCard !== undefined) s.carplay_card = this.carplayCard;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
-        if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
+        if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', bmw_route: 1 });
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;
@@ -228,15 +227,22 @@ class FakeRender extends LineServer {
             this.hide = msg.hide;
             this._broadcast(this._status());
         }
-        if (msg.cmd === 'cluster' && msg.on !== undefined && !(this.native && Number(msg.on) === 0)) {
+        if (msg.cmd === 'cluster' && msg.on !== undefined) {
             this.cluster = Number(msg.on);
-            if (!this.statusDelayMs) this._broadcast(this._status());
-        }
-        if (msg.cmd === 'hud' || msg.cmd === 'cluster') {
             if (this.statusDelayMs) {
                 clearTimeout(this._statusTimer);
                 this._statusTimer = setTimeout(() => this._broadcast(this._status()), this.statusDelayMs);
+            } else {
+                this._broadcast(this._status());
             }
+        }
+        if (msg.cmd === 'speed' && this.speedLimit !== null && ['off', 'auto', 'screen', 'phone'].includes(msg.mode)) {
+            this.speedLimit = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'car' && this.carPicture !== null && ['0', '1'].includes(msg.on)) {
+            this.carPicture = Number(msg.on);
+            this._broadcast(this._status());
         }
         if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
             if (this.carplayCard !== undefined) this.carplayCard = 0;
@@ -249,16 +255,6 @@ class FakeRender extends LineServer {
         }
         if (msg.cmd === 'maneuver') {
             this.maneuvers = (this.maneuvers || []).concat([msg]);
-        }
-        if (msg.cmd === 'hud') {
-            if (msg.on !== undefined) this.hud = Number(msg.on);
-            if (msg.hud_width_pct !== undefined) this.hudWidth = Number(msg.hud_width_pct);
-            /* held inside the HUD, as the render does, when hudMaxX is set */
-            const lim = (v) => (this.hudMaxX ? Math.max(-this.hudMaxX, Math.min(this.hudMaxX, v)) : v);
-            if (msg.hud_x !== undefined) this.hudX = lim(Number(msg.hud_x));
-            if (msg.hud_y !== undefined) this.hudY = Number(msg.hud_y);
-            if (msg.hud_keep_shown !== undefined && this.hudKeep !== null) this.hudKeep = Number(msg.hud_keep_shown);
-            if (!this.statusDelayMs) this._broadcast(this._status());
         }
     }
 }
@@ -446,18 +442,14 @@ class FakePatch extends LineServer {
             if (!this.viewMute) this._carplayView(msg, socket);
             return;
         }
-        const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],
-            'hud-keep-shown': ['hud_keep_shown'] };
-        if (MAP[msg.cmd]) {
+        if (msg.cmd === 'cluster') {
             if (!('profile' in msg) ? this._ownSettings() : this.current === undefined || msg.profile !== this.current ||
                     (msg.own === 1) !== !!(msg.profile && this.own[msg.profile])) {
                 this._send(socket, { ev: `${msg.cmd}-reply`, ok: false, refused: 'profile', reason: 'not the driver profile in effect',
                     settings: this.map, own_settings: this._ownSettings() });
                 return;
             }
-            const v = msg.cmd === 'hud-pos' ? [msg.hud_x, msg.hud_y] : [msg.cmd === 'hud-size' ? msg.hud_width_pct : msg.on];
-            this.map = Object.assign({}, this.map);
-            MAP[msg.cmd].forEach((k, i) => { this.map[k] = v[i]; });
+            this.map = Object.assign({}, this.map, { cluster: msg.on });
             /* answered once saved, with the settings in effect */
             setTimeout(() => this._send(socket, { ev: `${msg.cmd}-reply`, ok: true, settings: this.map }), this.saveMs || 0);
             return;

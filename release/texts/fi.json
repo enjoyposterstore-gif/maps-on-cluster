@@ -4,11 +4,10 @@
     "description": "Piirtää kaikkien sovellusten tasot mittaristoon ja HUD-näyttöön ja jakaa näyttöpaikat ja yhteisen latausbudjetin"
   },
   "waze-on-cluster": {
-    "title": "Kartat mittaristossa",
+    "title": "Kartat mittaristossa G20",
     "description": "Ajaa mittariston karttaa taustalla. Asentuu Kartat mittaristossa -sovelluksen mukana, ja sitä ohjataan sovelluksesta."
   },
   "robertn_waze_cluster": {
-    "title": "Kartat mittaristossa",
-    "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
+    "title": "Kartat mittaristossa G20"
   }
 }

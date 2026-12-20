@@ -31,8 +31,8 @@
  * doubling up to NO_ANSWER_MAX_MS, until it answers or a page load (which
  * also runs at each new connection to patchd) asks it at once. While the
  * page loads, either is asked again READ_RETRY_MS later, up to LOAD_TRIES
- * times. Each streak is logged once. Meanwhile Show on, the HUD settings
- * and the checkbox are greyed.
+ * times. Each streak is logged once. Meanwhile Show on and the
+ * checkbox are greyed.
  *
  * The page's map settings are written for one driver profile's settings:
  * writeTarget() names the profile and set patchd has in effect, and only

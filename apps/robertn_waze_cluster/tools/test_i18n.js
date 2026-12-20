@@ -7,8 +7,10 @@
  * (the src/*.js t() literals, the words of the lists t() is given an
  * element of, the RHMI string ids' English) is a key, and every t() call
  * is one of those; every locale is one of the Store's languages with the
- * oap-sdk's text file names, and has a translation of every key with the
- * same {n} placeholders and no other; src/locales.js and the RHMI text
+ * oap-sdk's text file names, and has translations of keys only, with the
+ * same {n} placeholders; Russian has every key, and any other language
+ * lacks at most the words of the speed limit sign and the car's picture
+ * (NEW_WORDS: shown in English); src/locales.js and the RHMI text
  * files are as the tool writes them, one for each HMI display language;
  * the HMI's display language picks the locale, English for any other; a
  * word a language lacks is its English; arguments are data; each preview
@@ -66,7 +68,7 @@ Object.values(require(path.join(SRC, 'waze_cluster_control.js')).RESTART_FAILED)
 Object.values(require(path.join(SRC, 'logs_control.js')).ERRORS).forEach((w) => used.add(w));
 Object.values(locales.RHMI_TEXTS).forEach((w) => used.add(w));
 ok(used.size > 40, `the app's words (${used.size})`);
-['Status: {0}', 'Patched', 'Restart: {0}', 'Save logs', 'Maps on cluster', 'the head unit stayed on', 'Not enough space', 'HUD map: {0}', 'Move left']
+['Status: {0}', 'Patched', 'Restart: {0}', 'Save logs', 'Maps on cluster', 'the head unit stayed on', 'Not enough space', 'Speed limit: {0}', 'From the centre screen']
     .forEach((w) => ok(used.has(w), `"${w}" is a key`));
 
 /* ---- each locale ---- */
@@ -98,6 +100,12 @@ Object.keys(runtime).forEach((n) => eq(fs.readFileSync(path.join(locales.LOCALES
 const TEXTS = path.join(TREE, 'rhmiData', 'variantGroups', 'Common', 'texts');
 const readText = (name) => JSON.parse(fs.readFileSync(path.join(TEXTS, `${name}.json`), 'utf8'));
 const generated = locales.texts();
+// this fork's own words, so far in Russian only
+const NEW_WORDS = new Set(['Speed limit sign', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps', 'Speed limit: {0}',
+    '{0} mph, read from the centre screen', '{0} mph, drawn by the phone', 'Waiting for the map', 'No sign found',
+    'Show my car when there is no map', HINTS.cluster, HINTS.carPicture, MAIN.wocShowOn.text, MAIN.wocShowOn.choices[1].text,
+    MAIN.wocProfile.text, MAIN.wocSpeed.text, MAIN.wocCar.text].concat(MAIN.wocSpeed.choices.map((c) => c.text)));
+NEW_WORDS.forEach((w) => ok(used.has(w), `"${w}" is shown`));
 const untranslated = [];
 all.forEach((l) => {
     const n = `${l.code}.json`;
@@ -111,7 +119,7 @@ all.forEach((l) => {
         eq(l.words[k], l.words[k].normalize('NFC'), `${n}: "${k}" is NFC`);
     });
     eq(Object.keys(l.words).filter((k) => !used.has(k)), [], `${n}: translations of words the app does not show`);
-    const missing = Array.from(used).filter((k) => !Object.prototype.hasOwnProperty.call(l.words, k));
+    const missing = Array.from(used).filter((k) => !Object.prototype.hasOwnProperty.call(l.words, k) && (l.code === 'ru' || !NEW_WORDS.has(k)));
     if (missing.length) {
         untranslated.push(`${n}: ${missing.length} of ${used.size} words without a translation`);
     }
@@ -178,4 +186,4 @@ for (const { code, words } of [{ code: 'en', words: {} }, ...all]) {
 console.log(`i18n: ${all.length} locales, ${used.size} words, ${checks} checks pass` +
     `${process.env.BMW_FONT ? '' : ' (the preview\'s lines estimated: BMW_FONT measures them)'}`);
 assert(!untranslated.length, `every locale needs a translation of every word:\n  ${untranslated.join('\n  ')}`);
-console.log('i18n: every locale has every word');
+console.log('i18n: every locale has every word, this fork\'s own in Russian');

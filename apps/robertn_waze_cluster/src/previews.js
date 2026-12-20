@@ -3,7 +3,6 @@
 
 // The HMI reports an open value list's item by its zero-based row.
 // Each list follows the same order as its choices in waze_cluster_control.js.
-const MOVE = 'Move the map 10 pixels per press. Centre resets both directions.';
 const TURN_CARD = {
     image: 'card-top',
     text: 'See the next turn, distance and arrival time on the map during navigation.',
@@ -15,16 +14,14 @@ const TURN_CARD = {
 };
 const MAIN = {
     wocShowOn: {
-        image: 'both',
-        text: 'Switch between the cluster and HUD without reconnecting your phone.',
+        image: 'cluster',
+        text: 'Show the phone map behind the wheel, or give the place back to BMW.',
         choices: [
             { label: 'Cluster', image: 'cluster', text: 'To see the map behind the wheel, set Central display area to Map view in the cluster settings.' },
-            { label: 'HUD (experimental)', image: 'hud', text: 'Show the map on the windscreen only. You can adjust its size and position below.' },
-            { label: 'Cluster and HUD (experimental)', image: 'both', text: "Use both displays. Adjusting the HUD map won't change the cluster map." },
-            { label: 'Off', image: 'off', text: 'Return both displays to BMW. You can bring the phone map back without patching again.' }
+            { label: 'Off', image: 'off', text: 'Return the cluster to BMW. You can bring the phone map back without patching again.' }
         ]
     },
-    wocProfile: { image: 'profile', text: 'Save the display choice and HUD map settings separately for this driver.' },
+    wocProfile: { image: 'profile', text: 'Save whether the map shows on the cluster separately for this driver.' },
     wocGuide: { image: 'turn-box', text: "Hide BMW's turn box over the map. The app's turn card stays available." },
     wocTurnCard: TURN_CARD,
     wocTurnCardCp: Object.assign({}, TURN_CARD, {
@@ -33,13 +30,17 @@ const MAIN = {
     }),
     wocTurnCardShow: { image: 'example', text: 'Preview a turn on the cluster for 10 seconds to check the card position.' },
     wocLogs: { image: 'logs', text: 'Save a report to help diagnose a map problem, then download it on your phone.' },
-    wocHudKeep: { image: 'hud-keep', text: 'Leave this off to make room for calls, lists and alerts on the windscreen.' },
-    wocHudSize: { image: 'hud-size', text: 'Set the map width to 30–85% of the HUD. The map resizes as you adjust it.' },
-    wocHudLeft: { image: 'hud-left', text: MOVE },
-    wocHudRight: { image: 'hud-right', text: MOVE },
-    wocHudUp: { image: 'hud-up', text: MOVE },
-    wocHudDown: { image: 'hud-down', text: MOVE },
-    wocHudCentre: { image: 'hud-centre', text: 'Move the map back to the middle of the HUD without changing its size.' },
+    wocSpeed: {
+        image: 'speed',
+        text: 'Show the speed limit over the cluster map while your map app knows it.',
+        choices: [
+            { label: 'Off', image: 'off', text: 'Show no speed limit sign, and leave the centre screen unread.' },
+            { label: 'Automatic', image: 'speed', text: 'Read the sign from the centre screen. With no map there, ask Apple Maps to draw its own.' },
+            { label: 'From the centre screen', image: 'speed-screen', text: 'Reads a US sign with the words SPEED LIMIT while the map is open on the centre screen.' },
+            { label: 'Drawn by Apple Maps', image: 'speed-phone', text: 'Apple Maps draws the sign on the cluster map itself. Other apps may ignore this.' }
+        ]
+    },
+    wocCar: { image: 'car', text: "Put your car's picture in the middle of the cluster while no phone map is there." },
     wocEnable: { image: 'phone-patch', text: 'Restore or update the CarPlay map. Restart iDrive if prompted.' },
     wocDisable: { image: 'phone-unpatch', text: 'The CarPlay map stays off after updates until you choose Patch again.' },
     wocCpColours: {
@@ -69,11 +70,10 @@ const LOGS = {
 };
 
 const HINTS = {
-    hud: 'To adjust the windscreen map, first select a HUD option under Show on.',
-    cluster: 'To use this setting, first select a cluster option under Show on.',
+    cluster: 'To use this setting, first select Cluster under Show on.',
     example: 'Choose a position under Turn card before showing an example.',
     carplay: 'Check the CarPlay status above. These map settings need a supported patch.',
-    hudDisabled: 'Update Cluster renderer in the Store. You can still use the map on the cluster.',
+    carPicture: "The car's picture can't be read. Install Maps on cluster again in the Store.",
     aaPatch: 'Choose Patch under Android Auto first. You can then adjust zoom and the turn card.',
     aaStatus: 'These settings need a compatible Android Auto patch. Check the status above.'
 };

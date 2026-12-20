@@ -8,10 +8,9 @@
  * shared ones; ticked, it keeps a copy that changes on its own; a switch
  * puts the other profile's settings on the render (through a short
  * connection while the page is closed, through the page's own while it is
- * open, a display turned on first); Off as a profile's own, the render on
- * neither for it and back on the cluster for another; the HUD map kept shown
- * over BMW's pop-ups as a profile's own, and not told to the render by a
- * patchd before it; unticked, the shared ones back; a
+ * open); Off as a profile's own, back on the cluster for another; the HUD's
+ * settings patchd keeps (of versions with the map on the HUD) never told to
+ * the render; unticked, the shared ones back; a
  * tick patchd refuses (another profile in effect) tells the profile again;
  * a read or the head unit's event naming another profile greys the page
  * until patchd has it; the page's load (open, back in focus) shows the
@@ -48,9 +47,8 @@ function until(what, check, ms) {
         poll();
     });
 }
-/* keep left out: a patchd before hud_keep_shown */
-const settings = (cluster, hud, pct, x, y, keep) => Object.assign({ cluster, hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y },
-    keep === undefined ? {} : { hud_keep_shown: keep });
+/* As patchd keeps them: the HUD's, of versions with the map on the HUD, left as they were. */
+const settings = (cluster) => ({ cluster, hud: 1, hud_width_pct: 60, hud_offset_x: -40, hud_offset_y: 0, hud_keep_shown: 1 });
 
 let passed = 0;
 async function check(name, fn) {
@@ -111,7 +109,7 @@ async function main() {
     await render.listen();
     const patch = new FakePatch(PSOCK);
     await patch.listen();
-    patch.map = settings(1, 0, 0, 0, 0, 0);
+    patch.map = settings(1);
 
     /* ---- the reader ---- */
     await check('the reader: the field\'s id, read-only through the typed SessionManager proxy', async () => {
@@ -296,40 +294,22 @@ async function main() {
         assert.strictEqual(patch.count('profile-own'), 1, 'ticked again: nothing asked');
         assert.deepStrictEqual(sync.writeTarget(), { profile: 'driverA', own: 1 }, 'a write names A\'s own settings');
     });
-    /* driver A picks the HUD alone at 60 %, moved left, kept shown over BMW's pop-ups (the page's commands, which patchd saves) */
-    patch.map = settings(0, 1, 60, -40, 0, 1);
+    /* driver A picks Off (the page turns the render off, patchd saves it as A's own) */
+    patch.map = settings(0);
+    render.cluster = 0;
     id = 'driverB';
-    await check('another profile, without its own: the shared settings on the render over a short connection, a display on first', async () => {
+    await check('another profile, without its own: the shared settings on the render over a short connection, the cluster alone', async () => {
         await until('B in effect', () => sync.profile === 'driverB' && sync.own === false);
-        await until('render moved', () => render.received.length === 3);
-        assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '1' }, { cmd: 'hud', on: '0' },
-            { cmd: 'hud', hud_width_pct: '0', hud_x: '0', hud_y: '0', hud_keep_shown: '0' }]);
+        await until('render moved', () => render.received.length === 1);
+        assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '1' }]);
         await until('short connection closed', () => render._clients.size === 0);
     });
     render.received.length = 0;
     id = 'driverA';
-    await check('back to A: its own settings on the render, the HUD turned on before the cluster off', async () => {
+    await check('back to A: its own settings on the render, Off', async () => {
         await until('A in effect', () => sync.profile === 'driverA' && sync.own === true);
-        await until('render moved', () => render.hud === 1 && render.cluster === 0 && render.hudWidth === 60 && render.hudX === -40 &&
-            render.hudKeep === 1);
-        assert.deepStrictEqual(render.received.map((m) => m.cmd + (m.on || '')), ['hud1', 'cluster0', 'hud']);
-    });
-    /* driver A picks Off (the page turns the render to neither, patchd saves it as A's own) */
-    patch.map = settings(0, 0, 60, -40, 0, 1);
-    render.hud = 0;
-    render.received.length = 0;
-    id = 'driverB';
-    await check('Off as A\'s own: another profile without its own gets the shared settings, the map back on the cluster', async () => {
-        await until('B in effect', () => sync.profile === 'driverB' && sync.own === false);
-        await until('render moved', () => render.cluster === 1 && render.hud === 0 && render.hudWidth === 0 && render.hudKeep === 0);
-        assert.deepStrictEqual(render.received.map((m) => m.cmd + (m.on || '')), ['cluster1', 'hud0', 'hud']);
-    });
-    render.received.length = 0;
-    id = 'driverA';
-    await check('back to A: Off again, the render on neither, its HUD size and place kept', async () => {
-        await until('A in effect', () => sync.profile === 'driverA' && sync.own === true);
-        await until('render moved', () => render.cluster === 0 && render.hud === 0 && render.hudWidth === 60 && render.hudX === -40);
-        assert.deepStrictEqual(render.received.map((m) => m.cmd + (m.on || '')), ['cluster0', 'hud0', 'hud']);
+        await until('render moved', () => render.cluster === 0);
+        assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }]);
     });
 
     await check('a tick patchd refuses (another profile in effect): nothing changed, the profile told again, patchd\'s state shown', async () => {
@@ -404,7 +384,7 @@ async function main() {
     await check('unticked with the page open: the shared settings through the page\'s render connection', async () => {
         await sync2.setOwn(false);
         assert.strictEqual(sync2.own, false);
-        await until('render moved', () => render.cluster === 1 && render.hud === 0 && render.hudWidth === 0);
+        await until('render moved', () => render.cluster === 1);
         assert.strictEqual(render._clients.size, 1, 'only the page\'s connection');
         assert.deepStrictEqual(patch.own, {}, 'no profile with its own settings');
     });
@@ -429,87 +409,87 @@ async function main() {
         assert.strictEqual(patch.count('profile-own'), asked, 'a greyed tick asks nothing');
     });
     await check('an answer patchd gave before a page write, arriving after it: the page\'s change stays on the render', async () => {
-        await until('the shared settings on the render', () => render.cluster === 1 && render.hud === 0 && c.shownOn() === 'cluster');
+        await until('the shared settings on the render', () => render.cluster === 1 && c.shownOn() === 'cluster');
         patch.profileDelayMs = 200;
         /* an answer on its way (as one after patchd reconnected) when the page writes */
         sync2._ask({ cmd: 'profile', id: sync2._confirmed });
         await sleep(50);
-        c.showOn('both');
-        await until('both on the render', () => render.hud === 1 && c.shownOn() === 'both');
+        c.showOn('off');
+        await until('off on the render', () => render.cluster === 0 && c.shownOn() === 'off');
         await sleep(400);
         patch.profileDelayMs = 0;
-        assert.strictEqual(render.hud, 1, 'the late answer did not take the HUD off');
+        assert.strictEqual(render.cluster, 0, 'the late answer did not put the map back');
         c.showOn('cluster');
-        await until('the cluster again', () => render.hud === 0 && c.shownOn() === 'cluster');
+        await until('the cluster again', () => render.cluster === 1 && c.shownOn() === 'cluster');
     });
-    await check('a patchd before hud_keep_shown: the render not told it', async () => {
-        assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0))[2], { cmd: 'hud', hud_width_pct: '0', hud_x: '0', hud_y: '0' });
+    await check('the HUD\'s settings patchd keeps: the render not told them', async () => {
+        assert.deepStrictEqual([renderCommands(settings(1)), renderCommands(settings(0))], [[{ cmd: 'cluster', on: '1' }], [{ cmd: 'cluster', on: '0' }]]);
     });
     sync2.stop();
     c.close();
 
     /* ---- the page and the profile sync wired as the app wires them, reads
      * only when the test asks (no poll in between) ---- */
-    const BOTH = settings(1, 1, 0, 0, 0, 0), CLUSTER = settings(1, 0, 0, 0, 0, 0);
+    const ON = settings(1), OFF = settings(0);
     let who = 'driverG';
     let readFails = false;
     const page = new WazeClusterControl({ renderPath: RSOCK, patchPath: PSOCK, retryMs: 50 });
     const sync5 = new ProfileSync({ control: page, readProfile: () => (readFails ? Promise.reject(new Error('timeout')) : Promise.resolve(who)),
         patchPath: PSOCK, renderPath: RSOCK, pollMs: 600000, replyMs: 200, log: quiet() });
     page.setWriteTarget(() => sync5.writeTarget(), (w) => sync5.confirmWrite(w), () => sync5.loading());
-    const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown'].includes(m.cmd));
-    /* G with its own settings (both), the shared ones both; G in effect */
+    const mapWrites = () => patch.received.filter((m) => m.cmd === 'cluster');
+    /* G with its own settings (the cluster), the shared ones the cluster too; G in effect */
     const setUp = async () => {
         sync5.stop();
         page.close();
         page.setWriteTarget(() => sync5.writeTarget(), (w) => sync5.confirmWrite(w), () => sync5.loading());
         patch.profileDelayMs = 0;
         patch.saveMs = 0;
-        patch.own = { driverG: Object.assign({}, BOTH) };
-        patch.shared = Object.assign({}, BOTH);
+        patch.own = { driverG: Object.assign({}, ON) };
+        patch.shared = Object.assign({}, ON);
         patch.active = 'driverG';
         patch.current = 'driverG';
         patch.map = patch.own.driverG;
-        Object.assign(render, { cluster: 1, hud: 1, hudWidth: 0, hudX: 0, hudY: 0, hudKeep: 0 });
+        render.cluster = 1;
         who = 'driverG';
         readFails = false;
         page.open();
         await until('page connected', () => page.render.connected() && page.connectedPatch() && page.ownSettings === true);
         sync5.start();
-        await until('G settled', () => sync5.settled() && sync5.profile === 'driverG' && page.canChooseShownOn() && page.shownOn() === 'both');
+        await until('G settled', () => sync5.settled() && sync5.profile === 'driverG' && page.canChooseShownOn() && page.shownOn() === 'cluster');
     };
     await setUp();
     await check('a driver switch, then a pick before the next poll: the read before the write finds the new driver; nothing sent, greyed', async () => {
         const writes = mapWrites().length;
         render.received.length = 0;
         who = 'driverB';
-        page.showOn('cluster');
+        page.showOn('off');
         await until('B told', () => sync5.profile === 'driverB');
         await sleep(100);
         assert.strictEqual(mapWrites().length, writes, 'nothing written for G');
         assert.deepStrictEqual(render.received, [], 'nothing to the render');
-        assert.strictEqual(page.shownOn(), 'both', 'the pick gone');
-        assert.deepStrictEqual([patch.own.driverG, patch.shared], [BOTH, BOTH], 'G\'s and the shared settings unchanged');
+        assert.strictEqual(page.shownOn(), 'cluster', 'the pick gone');
+        assert.deepStrictEqual([patch.own.driverG, patch.shared], [ON, ON], 'G\'s and the shared settings unchanged');
         sync5._poll();
         await until('B settled on the shared settings', () => sync5.settled() && sync5.profile === 'driverB' && page.canChooseShownOn());
-        page.showOn('cluster');
-        await until('saved for B, on the shared settings', () => patch.active === null && patch.map.hud === 0 && render.hud === 0);
-        assert.deepStrictEqual(mapWrites().slice(-1), [{ cmd: 'hud', on: 0, profile: 'driverB', own: 0 }]);
-        assert.deepStrictEqual(patch.own.driverG, BOTH, 'G\'s own settings unchanged');
+        page.showOn('off');
+        await until('saved for B, on the shared settings', () => patch.active === null && patch.map.cluster === 0 && render.cluster === 0);
+        assert.deepStrictEqual(mapWrites().slice(-1), [{ cmd: 'cluster', on: 0, profile: 'driverB', own: 0 }]);
+        assert.deepStrictEqual(patch.own.driverG, ON, 'G\'s own settings unchanged');
     });
     await check('a driver switch, then the page opened (or back in focus): loading, then the new driver\'s stored settings at once', async () => {
         sync5.stop();
         page.close();
         await setUp();
-        patch.shared = Object.assign({}, CLUSTER);   /* B's: the shared settings, the cluster alone */
+        patch.shared = Object.assign({}, OFF);   /* B's: the shared settings, Off */
         who = 'driverB';
         patch.profileDelayMs = 150;
         const t0 = Date.now();
         sync5.load();
         assert(sync5.loading() && !page.canChooseShownOn() && sync5.writeTarget() === null && page.shownOn() === null,
             'loading: greyed, no setting shown');
-        await until('B\'s stored settings shown and usable', () => sync5.settled() && sync5.profile === 'driverB' && page.shownOn() === 'cluster' &&
-            render.hud === 0 && page.canChooseShownOn());
+        await until('B\'s stored settings shown and usable', () => sync5.settled() && sync5.profile === 'driverB' && page.shownOn() === 'off' &&
+            render.cluster === 0 && page.canChooseShownOn());
         const ms = Date.now() - t0;
         assert(ms < 1000, `one round trip, not a poll: ${ms} ms`);
         assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'profile').slice(-1), [{ cmd: 'profile', id: 'driverB' }]);
@@ -523,22 +503,22 @@ async function main() {
         read.watch = (cb) => { notify = cb; };
         const watched = new ProfileSync({ control: page, readProfile: read, patchPath: PSOCK, renderPath: RSOCK, pollMs: 600000, log: quiet() });
         page.setWriteTarget(() => watched.writeTarget(), (w) => watched.confirmWrite(w), () => watched.loading());
-        patch.shared = Object.assign({}, CLUSTER);
-        patch.own = { driverG: Object.assign({}, BOTH) };
+        patch.shared = Object.assign({}, OFF);
+        patch.own = { driverG: Object.assign({}, ON) };
         patch.active = 'driverG';
         patch.current = 'driverG';
         patch.map = patch.own.driverG;
-        Object.assign(render, { cluster: 1, hud: 1 });
+        render.cluster = 1;
         who = 'driverG';
         page.open();
         watched.start();
-        await until('G settled', () => watched.settled() && page.shownOn() === 'both');
+        await until('G settled', () => watched.settled() && page.shownOn() === 'cluster');
         who = 'driverB';
         patch.profileDelayMs = 100;
         notify('driverB');
         assert(!watched.settled() && watched.writeTarget() === null, 'greyed at once');
-        await until('B in effect, its settings on the render', () => watched.settled() && watched.profile === 'driverB' && render.hud === 0 &&
-            page.shownOn() === 'cluster');
+        await until('B in effect, its settings on the render', () => watched.settled() && watched.profile === 'driverB' && render.cluster === 0 &&
+            page.shownOn() === 'off');
         patch.profileDelayMs = 0;
         watched.stop();
         page.close();
@@ -577,7 +557,7 @@ async function main() {
     await check('a profile that cannot be read: greyed with own settings in use, the line\'s state set; not without', async () => {
         sync5.stop();
         page.close();
-        patch.own = { driverG: Object.assign({}, BOTH) };
+        patch.own = { driverG: Object.assign({}, ON) };
         patch.current = undefined;
         readFails = true;
         const fresh = new ProfileSync({ control: page, readProfile: () => Promise.reject(new Error('timeout')), patchPath: PSOCK,
@@ -642,7 +622,7 @@ async function main() {
         patch.profileDrop = false;
         const t0 = Date.now();
         patch.dropClients();   /* patchd back: the page connects again */
-        await until('usable', () => sync5.settled() && page.canChooseShownOn() && page.shownOn() === 'both', 1500);
+        await until('usable', () => sync5.settled() && page.canChooseShownOn() && page.shownOn() === 'cluster', 1500);
         assert(Date.now() - t0 < 500, `within a round trip: ${Date.now() - t0} ms`);
         page.patch.removeListener('connect', onConnect);
     });
@@ -650,7 +630,7 @@ async function main() {
         sync5.stop();
         page.close();
         await setUp();
-        patch.shared = Object.assign({}, CLUSTER);
+        patch.shared = Object.assign({}, OFF);
         who = 'driverB';
         render.statusDelayMs = 150;
         let shownAtEnd;
@@ -660,7 +640,7 @@ async function main() {
         await until('loaded', () => shownAtEnd !== undefined);
         sync5.removeListener('change', watch);
         render.statusDelayMs = 0;
-        assert.strictEqual(shownAtEnd, 'cluster', 'B\'s stored settings on the render when the controls act');
+        assert.strictEqual(shownAtEnd, 'off', 'B\'s stored settings on the render when the controls act');
     });
     await check('the page\'s render connected after patchd\'s answer: the stored settings put on it then', async () => {
         sync5.stop();
@@ -668,10 +648,9 @@ async function main() {
         await setUp();
         page.close();
         await render.close();
-        render.cluster = 1;
-        render.hud = 1;                      /* the render shows other settings than B's */
-        patch.shared = Object.assign({}, CLUSTER);
-        patch.own = { driverG: Object.assign({}, BOTH) };
+        render.cluster = 1;                  /* the render shows other settings than B's */
+        patch.shared = Object.assign({}, OFF);
+        patch.own = { driverG: Object.assign({}, ON) };
         patch.active = null;                 /* B (on the shared settings) already in effect: unchanged */
         patch.current = 'driverB';
         patch.map = patch.shared;
@@ -680,7 +659,7 @@ async function main() {
         sync5.load();
         await until('B in effect, the render not yet up', () => sync5.profile === 'driverB' && !page.render.connected(), 1500);
         await render.listen();
-        await until('B\'s stored settings on the render', () => render.hud === 0 && render.cluster === 1 && page.shownOn() === 'cluster', 2000);
+        await until('B\'s stored settings on the render', () => render.cluster === 0 && page.shownOn() === 'off', 2000);
     });
     await check('a page load\'s ask that gets no answer: asked again by the load itself, no backoff', async () => {
         await setUp();
@@ -702,25 +681,25 @@ async function main() {
         sync5.load();
         await until('asked at once and in effect', () => patch.count('profile') > asked && sync5.settled() && sync5.profile === 'driverB', 1000);
     });
-    await check('a late profile answer while a write is on its way, the render showing another key too: it ends on patchd\'s stored set', async () => {
+    await check('a late profile answer while a write is on its way, the render showing something else too: it ends on patchd\'s stored set', async () => {
         await setUp();
         patch.own = {};
         patch.active = null;
         patch._broadcast(patch._status());
         await until('no own settings', () => page.ownSettings === false);
-        page.showOn('cluster');
-        await until('the cluster alone, stored', () => render.hud === 0 && patch.map.hud === 0 && page.shownOn() === 'cluster');
+        page.showOn('off');
+        await until('off, stored', () => render.cluster === 0 && patch.map.cluster === 0 && page.shownOn() === 'off');
         await sleep(100);
-        render.hudWidth = 70;   /* a key the render shows and patchd does not have */
-        render.announce(render.state, render.reason);
         patch.profileDelayMs = 150;
         patch.saveMs = 400;
         sync5._ask({ cmd: 'profile', id: sync5._confirmed });
         await sleep(30);
-        page.showOn('both');
-        await until('both on the render', () => render.hud === 1 && page.shownOn() === 'both');
-        await until('the stored set on the render', () => render.hudWidth === 0 && render.hud === 1 && render.cluster === 1, 3000);
-        assert.deepStrictEqual(patch.map, settings(1, 1, 0, 0, 0, 0));
+        page.showOn('cluster');
+        await until('the cluster on the render', () => render.cluster === 1 && page.shownOn() === 'cluster');
+        render.cluster = 0;   /* the render off meanwhile, not through the page */
+        render.announce(render.state, render.reason);
+        await until('the stored set on the render', () => render.cluster === 1 && patch.map.cluster === 1 && page.shownOn() === 'cluster', 3000);
+        assert.deepStrictEqual(patch.map, settings(1));
         patch.profileDelayMs = 0;
         patch.saveMs = 0;
     });

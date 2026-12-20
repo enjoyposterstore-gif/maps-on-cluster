@@ -2,7 +2,15 @@
 
 The part of [Maps on cluster](../../apps/robertn_waze_cluster) that runs in
 the background: it puts the CarPlay or Android Auto map on the instrument
-cluster of a BMW with iDrive 7 or iDrive 8.
+cluster of a BMW with iDrive 7, with a speed limit sign over it, and the
+car's picture while no phone map is there.
+
+This is a fork of
+[robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps)
+for a 3 Series (G20) without a head-up display. The service puts the map
+on the cluster only and refuses iDrive 8. The patches (`patch/`,
+`preload/`) keep the original's code for iDrive 8, and patchd still keeps
+the HUD settings of earlier versions, which nothing here reads.
 
 You don't install or use it on its own. The Store installs it with the
 **Maps on cluster** app, and you control it from that app. Settings, what to
@@ -16,18 +24,6 @@ or Android Auto's (Google Maps), on the instrument cluster of a BMW with an
 iDrive 7 head unit (MGU). It runs as root tools on the head unit and is
 driven from the HMI by the companion app
 [robertn_waze_cluster](../../apps/robertn_waze_cluster).
-
-On iDrive 8 (MGU21) **BMW controls the cluster**. Coding 9 (IC high)
-and 10 (IC mid) keep the built-in display. For coding 7, the tool checks
-the installed CarPlay build for BMW's configuration reader, AVB stream 15
-and a matching variant table. If those checks pass, the experimental
-in-memory change lets CarPlay offer the high display. It cannot provide
-a missing decoder, map slot or request from the cluster. Unrecognised
-builds and unreadable coding stay stock. CarPlay 23.12.3 is the firmware
-sample tested offline. See [the firmware evidence](patch/PATCH.md#carplayconf-carplay-23123).
-Android Auto stays stock on iDrive 8.
-
-The display patches, layout selection and turn cards below apply to iDrive 7.
 
 Both send the cluster map only as H.264 video, with no map data, so this is
 a video pipeline:
@@ -51,7 +47,7 @@ a video pipeline:
    on `/dev/dri/renderD128`, through any lost packets.
 4. **Draw.** Each frame goes to the shared cluster renderer,
    [cluster-render](../cluster-render), as a video layer (`src/map_feed.*`)
-   on its `map` target, and on `hud` when the map is shown there.
+   on its `map` target.
 
 ### Install and remove
 
@@ -150,7 +146,7 @@ keyframe, usually within seconds, with no reconnect (PATCH.md "Keyframe
 cadence"). With Android Auto, or without the patch in memory, the map
 returns when the phone reconnects. While cluster-render reports the map's target
 parked, waiting or unavailable (the cluster shows other content in the slot,
-the slot is locked, the HUD gives way to BMW's lists and pop-ups), or its host hides it,
+the slot is locked), or its host hides it,
 one picture a second is made and none is sent; the newest goes the moment
 the map is seen again, and is the first one the cluster writes (cluster-
 render's `fresh_ms`) unless the cluster's target cannot wait for it (tiles
@@ -166,7 +162,7 @@ the arrival time and the time left as an image layer over the cluster map
 (`src/turn_card.h`): at the top of the map, on two lines (the default);
 below the phone's position arrow and the street name it writes there,
 compact (all on one line); or none. It shows and hides with the map, on
-the map slot only (not while hosted, not on the HUD). The app's **Turn
+the map slot only (not while hosted). The app's **Turn
 card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
@@ -175,9 +171,7 @@ car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
 safe area and turns off the overlay. The phone decides which directions
 to include. This choice (`carplay_card = phone`) leaves the overlay
 position for Android Auto and for builds without that layout intact.
-Off and either overlay position on CarPlay restore the map alone. The HUD
-shares the cluster's picture when both are on. A HUD on its own keeps
-the map alone.
+Off and either overlay position on CarPlay restore the map alone.
 
 The overlay's arrows follow BMW's own: a
 heavy white way to go, the roads not taken (a fork's other branch, the
@@ -289,39 +283,52 @@ manoeuvre (its **Show an example**), the card shows the app's until the
 app sends `none`, or for 12 s at most (`src/card_choice.h`): the app's own
 end does not come while its page is in the background.
 
-**Where the map shows.** The app's **Show on** sets the cluster, the HUD,
-both or neither (**Off**), at once. On the HUD the frames are scaled on the
-head unit to the size shown (**Size**, 30 % to 85 % of the HUD's width, or
-Standard, about 57 %), moved by **Position**, the corners rounded and a
-night map's background made black, which the HUD shows as nothing. With
-both, the HUD gets up to half the upload budget, only what it uses. The
-HUD map steps aside while BMW's HUD lists and pop-ups show (never for route guidance),
-unless **Keep HUD map over BMW's pop-ups** is ticked. **Own settings for
-this driver** gives the driver profile in use its own copy of these
-settings.
+**Where the map shows.** The app's **Show on** puts the map on the cluster
+or takes it off, at once. **Own settings for this driver** gives the driver
+profile in use its own copy of that choice.
 
-**The HUD on iDrive 8.** The service joins AVB stream 15 automatically
-and retries if the bus is unavailable. It rejoins after suspend. Joining
-mid-stream can leave the HUD waiting for a keyframe until the next
-stream start. Without a detectable alternate-screen connection the
-six-second fallback can also time out between sparse map updates. BMW
-starts, resizes and stops the stream. The receiver neither claims the
-cluster layer nor forces a phone app or a route. A fresh decoded frame
-is required even with a connected alternate screen. The app shows
-**Waiting for the phone** without a stream. **Shown by the cluster**
-means BMW is responsible for a live stream, without confirming visible pixels.
+**The speed limit sign.** A US sign at the right of what the cluster shows
+of the map, under the turn card (`src/speed_sign.h`). Neither phone sends the number:
+iAP2's route guidance has none, and the map is video. So the app's **Speed
+limit sign** has two ways (`src/speed_choice.h`, `speed_limit`):
 
-**Cluster and HUD** mirrors the stream on the HUD at 612×352. The high
-display crop covers the standard, M road and sport safe areas (1376×790
-at 48,58 in 1920×900). It stays fixed through Check Control layout
-changes, so the map may be off centre. The mid display uses 800×460 at
-560,150 in 1920×720. Other sizes and Android Auto guidance are excluded.
-**Size** defaults to 85% of the HUD width. **Position** moves the map.
-BMW retains control of the turn box and pop-ups. Check their visibility
-and the actual HUD framing in the car before relying on this feature.
+- `screen`: the US sign a map app shows on the centre screen. The unit's
+  own `winston-grabber` writes that screen to a FIFO twice a second
+  (`src/screen_speed.*`, after
+  [waze-hud](https://github.com/JustAnotherPU/waze-hud)'s capture, whose
+  author measured about 2 % of a core for it), and the reader looks in
+  each picture for the words SPEED and LIMIT over one or two digits. A
+  limit counts once two pictures in a row have it. Checked on pictures of
+  Apple Maps; what Google Maps and Waze draw is untested.
+  Nothing of a picture is kept or sent. The service then draws its own
+  sign over the map.
+- `phone`: the phone is asked to draw its own on the cluster's map, by the
+  page's URL (patch/PATCH.md "The speed limit sign"). It takes the wide
+  safe area (as **From map app (CarPlay)**), so the map is not centred as
+  without it. The service reads the cluster's own picture twice a second to
+  say whether the phone did. Which iOS versions and map apps draw it is not
+  known: `maps:` pages are Apple Maps', and the parameter is in Apple's
+  CarPlay specification, which BMW's newer CarPlay builds send as `no`.
+- `auto` (the default): the centre screen's. After 8 s of the cluster's map
+  with no sign there, the phone is asked too, once a connection. Where the
+  phone draws none for 45 s while the centre screen has one, the question
+  is taken back.
+
+The reader's shapes are drawn ahead of time from Inter, Roboto and Overpass
+(`tools/speed_signs.py`; SIL Open Font License 1.1,
+`LICENSES/OFL-1.1.txt`). The status line's `speed_source` names the way,
+`speed` the limit.
+
+**The car's picture.** While the map is to show on the cluster and no
+phone's map is there, the picture in `car_picture_file` is in the map's
+place instead of BMW's map (`src/car_picture.h`): one still layer below
+the phone's map, so the map covers it as it comes and uncovers it as it
+goes. While BMW's navigation guides a route of its own, BMW's map is back.
+The app's **Show my car when there is no map** turns it off and on. To put
+another car there, draw `pictures/car.pam` with `tools/make_car.py`.
 
 **BMW's own route.** While BMW's navigation guides a route of its own, the
-map is off on the cluster and the HUD, so they show BMW's map and route,
+map is off on the cluster, so it shows BMW's map and route,
 and it comes back where **Show on** puts it once the route ends. The tool
 reads that from the navigation's Guidance service (0xFB1A): guidanceState
 active (2) with no phone named in guidingProvider (`src/guided_card.h`,
@@ -355,7 +362,8 @@ own slot.
 Settings are in `waze-on-cluster.conf` (documented inline), which each
 install writes anew. Besides it and the command line (the Android Auto
 crop, PATCH.md), the service reads only the app's saved choices
-(`/var/opt/waze-on-cluster/map.state.conf` and the turn-box setting) and
+(`/var/opt/waze-on-cluster/map.state.conf`, the turn-box setting, the turn
+card's, the speed limit sign's and the car picture's) and
 the opt-in settings in `/var/opt/waze-on-cluster/features.conf`. On the
 cluster the map goes on its map slot, or into a hosting app's scene or theme.
 
@@ -365,8 +373,8 @@ names it at each start.
 
 ### Map size and upload
 
-The map requests cluster-render's optional map updates on both the cluster
-and the HUD. Older renderers ignore the hint. Set the upload budget with `upload_kb_per_s` in
+The map requests cluster-render's optional map updates. Older renderers
+ignore the hint. Set the upload budget with `upload_kb_per_s` in
 `/var/opt/cluster-render/cluster-render.local.conf` (cluster-render README,
 "Upload budget").
 

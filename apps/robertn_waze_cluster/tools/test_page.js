@@ -10,15 +10,13 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
-const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
+const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, SPEED_MODES } = require('../src/waze_cluster_control.js');
 const { MAIN, LOGS, HINTS } = require('../src/previews.js');
 const { LOGS_PATH } = require('../src/logs_control.js');
 
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'mgu-app.json'), 'utf8'));
 const PKG = path.join(__dirname, '..', MANIFEST.tree);
-/* WOC_PAGE_HMI=ID8: the same fakes with iDrive 8's description (mainId8) */
-const HMI = process.env.WOC_PAGE_HMI === 'ID8' ? 'ID8' : 'ID7';
-const UI_DIR = path.join(PKG, 'rhmiData', 'uiDescriptions', HMI);
+const UI_DIR = path.join(PKG, 'rhmiData', 'uiDescriptions', 'ID7');
 const UI = JSON.parse(fs.readFileSync(path.join(UI_DIR, 'uiDescription.json'), 'utf8'));
 const XML = fs.readFileSync(path.join(UI_DIR, 'application.xml'), 'utf8');
 const APP_JSON = JSON.parse(fs.readFileSync(path.join(PKG, 'rhmiData', 'application.json'), 'utf8'));
@@ -164,8 +162,7 @@ const logger = {};
 class OnlineApp extends EventEmitter {
     constructor() {
         super();
-        /* the oap-sdk's: _packageJson on iDrive 7, packageJson on iDrive 8 */
-        this[HMI === 'ID8' ? 'packageJson' : '_packageJson'] = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'));
+        this._packageJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'));
         this.appDescription = APP_JSON;
         this.rhmiApplication = rhmi;
         this.startReason = 'ENTRY_POINT';
@@ -243,48 +240,48 @@ async function main() {
     const main = xmlIds('1').filter(([, type]) => type !== 'preview' && type !== 'separator').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocLayoutsPending ', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: Off', 'wocTurnCardCp Turn card: Off', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
-        'wocHeadHud Head-up display', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
-        'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocLayoutsPending ', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: Off', 'wocTurnCardCp Turn card: Off', 'wocTurnCardShow Show an example', 'wocTurnCardHint ',
+        'wocSpeed Speed limit sign: Off', 'wocSpeedStatus Speed limit: \u2014', 'wocCar Show my car when there is no map', 'wocLogs Logs',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Cluster map colours: Auto',
         'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
         'wocAaZoom Zoom: —', "wocAaCard Hide phone's turn card",
         'wocRestart Restart head unit', 'wocRestartStatus '],
-        'the main page: four sections, in order');
+        'the main page: three sections, in order');
     assert.deepStrictEqual(xmlIds('1').map(([id, type]) => `${id} ${type}`).sort(),
         Object.entries(components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the main page');
     const widgets = {};
     xmlIds('1').forEach(([id, , widget]) => { widgets[components[id].name] = widget; });
-    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadHud', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => widgets[n]), Array(4).fill('LT_Label_Header_1Row'),
+    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => widgets[n]), Array(3).fill('LT_Label_Header_1Row'),
         'the section headers are header rows');
     /* application.xml's property 3: 0 a row the controller passes over, 3 one it stops on */
     const focus = Object.fromEntries([...XML.split('<container id="2"')[0]
         .matchAll(/<component id="(\d+)"[^>]*>\s*<property id="2" value="\d"\/>\s*<property id="3" value="(\d)"\/>/g)]
         .map((m) => [components[m[1]].name, m[2]]));
-    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadHud', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => [focus[n], components[Object.keys(components)
-        .find((id) => components[id].name === n)].properties.Focusable.value]), Array(4).fill(['0', 0]), 'the section headers take no focus');
+    assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => [focus[n], components[Object.keys(components)
+        .find((id) => components[id].name === n)].properties.Focusable.value]), Array(3).fill(['0', 0]), 'the section headers take no focus');
     assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
     assert.deepStrictEqual([widgets.wocGuide, widgets.wocProfile], Array(2).fill('LT_CheckBox_2Row_1TextDyn'));
-    assert.deepStrictEqual([widgets.wocAaCard, widgets.wocHudKeep, widgets.wocCpSameView], Array(3).fill('LT_CheckBox_3Row_1TextDyn'),
+    assert.deepStrictEqual([widgets.wocAaCard, widgets.wocCar, widgets.wocCpSameView], Array(3).fill('LT_CheckBox_3Row_1TextDyn'),
         'room for long translations and pending changes');
     // A native value list can hide the state's preview unless it names the pane itself.
-    for (const id of ['62', '40', '74', '95']) {
+    for (const id of ['62', '40', '74', '42', '95']) {
         const list = components[id];
         assert.strictEqual(widgets[list.name], 'LT_ValueList_Regular');
         assert.deepStrictEqual(list.properties.Preview, { value: 70, type: 'UInt' });
         const xml = XML.split(`<component id="${id}" `)[1].split('</component>')[0];
         assert(xml.includes('<property id="4" value="70"/>'), `${list.name} needs its own preview reference`);
     }
-    assert.deepStrictEqual([widgets.wocHudSize, widgets.wocAaZoom], Array(2).fill('LT_Slider_LeftJustified_Fill_Steps'));
+    assert.strictEqual(widgets.wocAaZoom, 'LT_Slider_LeftJustified_Fill_Steps');
     assert.deepStrictEqual([components['40'].name, components['40'].rows.map((r) => r.ItemText.value)], ['wocTurnCard', ['Off', 'Below the arrow', 'At the top']]);
     assert.deepStrictEqual(components['74'].rows.map((r) => r.ItemText.value), ['Off', 'Below the arrow', 'At the top', 'From map app (CarPlay)']);
     assert(/<component id="74" type="valueList" widget="LT_ValueList_Regular">\s*<property id="2" value="0"\/>/.test(XML));
-    assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
+    assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'Off']);
+    assert.deepStrictEqual([components['42'].name, components['42'].rows.map((r) => r.ItemText.value)],
+        ['wocSpeed', ['Off', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps']]);
+    assert.strictEqual(components['42'].rows.length, SPEED_MODES.length, 'a row for each way');
     assert.deepStrictEqual([components['95'].name, components['95'].rows.map((r) => r.ItemText.value)], ['wocCpColours', ['Auto', 'Light', 'Dark']]);
-    assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
-        'the slider: one step for each 5 %');
     assert.deepStrictEqual([components['28'].name].concat(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['28'].rows[0][k].value)),
         ['wocAaZoom', 0, 25, 25], 'the zoom: one step for each 10 dpi from 150 to 400, as patchd ships');
     /* every info row reads "Name: Value" */
@@ -314,7 +311,7 @@ async function main() {
         assert.deepStrictEqual(state.properties.Preview, { value: slot, type: 'UInt' });
     }
     assert.deepStrictEqual(xmlIds('1').filter(([, type]) => type === 'separator')
-        .map(([id]) => components[id].name), ['wocSepHud', 'wocSepCarPlay', 'wocSepAa']);
+        .map(([id]) => components[id].name), ['wocSepCarPlay', 'wocSepAa']);
     assert.deepStrictEqual(Object.keys(focus).filter((n) => focus[n] === '3').sort(), Object.keys(MAIN).sort(),
         'every setting the controller can focus has a preview');
     assert.strictEqual(APP_JSON.application.entryPoints.length, 1);
@@ -356,8 +353,7 @@ async function main() {
             const row = byName[name];
             if (!row.visible) continue;
             const selection = item.choices ? item.choices[row.cells.SelectedItem] : item;
-            const caption = name.startsWith('wocHud') ? HINTS.hud
-                : name.startsWith('wocCp') ? HINTS.carplay
+            const caption = name.startsWith('wocCp') ? HINTS.carplay
                 : ['wocAaZoom', 'wocAaCard'].includes(name) ? HINTS.aaPatch : selection.text;
             row.emit('focus', item.choices ? { row: 0xffffffff } : { value: 1 });
             expectPreview(selection, caption);
@@ -380,20 +376,20 @@ async function main() {
         }
         assert.deepStrictEqual([render.received.length, patch.received.length], beforeBrowse, 'browsing sends no settings');
 
-        byName.wocShowOn.emit('focus', { row: 3, value: true });
+        byName.wocShowOn.emit('focus', { row: 1, value: true });
         assert.strictEqual(preview['0:Illustration'], 'preview-off.png');
         byName.wocGuide.emit('focus', { row: 0, value: 0 });
         assert.strictEqual(preview['0:Illustration'], 'preview-off.png', 'focus loss cannot replace the next choice');
         delete preview['0:Description'];
         rhmi.emit('restoreHmi');
-        expectPreview(MAIN.wocShowOn.choices[3]);
+        expectPreview(MAIN.wocShowOn.choices[1]);
         console.log('ok   native previews for all settings and open choices, focus loss and restore');
         byName.wocLogsUrl.emit('focus', { row: 0 });
         byName.wocLogsRow5.emit('focus', { row: 0 });
         assert.strictEqual(logsPreview['0:Description'], LOGS.capture, 'layout events are not focus');
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCpSameView', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCar', 'wocCpSameView', 'wocDisable', 'wocEnable',
+            'wocGuide', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCardShow'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
@@ -625,13 +621,11 @@ async function main() {
             guide.text === "Hide BMW's turn box");
         console.log('ok   held off by the cluster renderer: greyed and unticked, its label kept, presses send nothing');
 
-        /* ---- where the map shows, and the HUD ---- */
+        /* ---- where the map shows ---- */
         const showOn = byName.wocShowOn;
-        const size = byName.wocHudSize;
-        const hudRows = () => ['wocHudKeep', 'wocHudSize', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocHudDown'].map((n) => byName[n].enabled);
         const own = byName.wocProfile;
         const sync = OnlineApp.instance._profiles;
-        const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown'].includes(m.cmd));
+        const mapWrites = () => patch.received.filter((m) => m.cmd === 'cluster');
 
         const profileLine = byName.wocProfileStatus;
         /* no driver with own settings: the shared settings are the only
@@ -641,7 +635,7 @@ async function main() {
         assert(showOn.enabled === true && own.enabled === false && profileLine.visible === false,
             'no own settings: Show on acts without a driver profile, no line about it');
         await sleep(450);
-        showOn.pick(3);
+        showOn.pick(1);
         await until('Off, saved without a profile', () => render.cluster === 0 && patch.map.cluster === 0 &&
             JSON.stringify(mapWrites().slice(-1)) === JSON.stringify([{ cmd: 'cluster', on: 0 }]));
         await sleep(450);
@@ -650,14 +644,14 @@ async function main() {
         console.log('ok   no driver with own settings: Show on acts with no driver profile read, its writes name none');
 
         /* another driver with own settings (patchd says so): until a driver
-         * profile is read, Show on, the HUD's rows and Own greyed, the line
-         * says the profile cannot be read; a pick or press saves nothing */
+         * profile is read, Show on and Own greyed, the line says the profile
+         * cannot be read; a pick or press saves nothing */
         patch.own['a1b2c3d4-0000-4000-8000-000000000009'] = Object.assign({}, patch.map);
         patch._broadcast(patch._status());
         await until('greyed, the line shown', () => showOn.enabled === false && profileLine.visible === true &&
             profileLine.text === "Driver profile can't be read");
-        assert(hudRows().every((e) => e === false) && own.enabled === false && own.selected === false &&
-            own.text === 'Own settings for this driver', 'greyed until a driver profile is settled');
+        assert(own.enabled === false && own.selected === false && own.text === 'Own settings for this driver',
+            'greyed until a driver profile is settled');
         assert.strictEqual(patch.count('profile'), 0, 'an empty value tells patchd nothing');
         const writesBefore = mapWrites().length;
         render.received.length = 0;
@@ -674,129 +668,90 @@ async function main() {
         sessionUser = GUEST;
         await until('the guest profile settled', () => sync.profile === GUEST && showOn.enabled === true && profileLine.visible === false);
         await sleep(450);
-        console.log('ok   another driver with own settings: until a driver profile is settled, Show on, the HUD\'s rows and Own greyed, ' +
+        console.log('ok   another driver with own settings: until a driver profile is settled, Show on and Own greyed, ' +
             'the line says the profile cannot be read; a pick sends and saves nothing');
 
-        await until('the cluster, the HUD off', () => showOn.shown() === 'Show on: Cluster' && showOn.enabled === true &&
-            byName.wocHud.text === 'HUD map: Off' && size.text === 'Size: Standard' && size.cells['0:Value'] === 5 &&
-            byName.wocHudPos.text === 'Position: Centre');
-        assert(hudRows().every((e) => e === false) && byName.wocHudCentre.enabled === false, 'the size and position greyed while off');
+        /* ---- the speed limit sign and the car's picture ---- */
+        const speed = byName.wocSpeed, speedLine = byName.wocSpeedStatus, carBox = byName.wocCar;
+        await until('as the render has them', () => speed.shown() === 'Speed limit sign: Automatic' && speed.enabled === true &&
+            speedLine.text === 'Speed limit: Waiting for the map' && carBox.selected === true && carBox.enabled === true &&
+            carBox.text === 'Show my car when there is no map');
+        render.sign('screen', 65);
+        await until('the limit', () => speedLine.text === 'Speed limit: 65 mph, read from the centre screen');
         render.received.length = 0;
-        size.turn(1);
-        await until('a greyed slider turned: back where it was', () => size.cells['0:Value'] === 5);
-        assert.deepStrictEqual(render.received, [], 'nothing sent');
-        showOn.pick(1);
-        await until('the HUD alone', () => render.hud === 1 && render.cluster === 0 && showOn.shown() === 'Show on: HUD (experimental)' &&
-            byName.wocHud.text === 'HUD map: Showing' && byName.wocMap.text === 'Cluster map: Off' && byName.wocGuide.enabled === false);
-        assert.deepStrictEqual(mapWrites().slice(-2), [{ cmd: 'hud', on: 1, profile: GUEST, own: 0 }, { cmd: 'cluster', on: 0, profile: GUEST, own: 0 }],
-            'each write names the driver profile and the settings the page showed');
-        byName.wocGuide.emit('focus', { value: 1 });
-        assert.strictEqual(preview['0:Description'], HINTS.cluster);
-        size.emit('focus', { value: true });
-        expectPreview(MAIN.wocHudSize);
-        await until('the size and position enabled', () => hudRows().every((e) => e === true));
-        assert.deepStrictEqual(render.received, [{ cmd: 'hud', on: '1' }, { cmd: 'cluster', on: '0' }], 'the HUD on, then the cluster off');
-        await until('saved', () => patch.map.hud === 1 && patch.map.cluster === 0);
-        size.turn(1);
-        await until('larger', () => size.text === 'Size: 60 %' && render.hudWidth === 60 && size.cells['0:Value'] === 6);
-        await until('saved', () => patch.received.some((m) => m.cmd === 'hud-size' && m.hud_width_pct === 60));
-        size.turn(-1);
-        size.turn(-1);
-        await until('smaller', () => size.text === 'Size: 50 %' && render.hudWidth === 50);
-        byName.wocHudLeft.emit('action');
-        await until('moved', () => byName.wocHudPos.text === 'Position: 10 px left' && byName.wocHudCentre.enabled === true);
-        /* the HUD map over BMW's pop-ups: gives way by default; a press keeps it shown, the render's answer ticks it, patchd saves it */
-        const keep = byName.wocHudKeep;
-        await until('the move at the render', () => render.hudX === -10);
-        assert(keep.enabled === true && keep.selected === false && keep.text === "Keep HUD map over BMW's pop-ups", 'gives way by default');
-        render.received.length = 0;
-        keep.press();
-        await until('kept shown', () => render.hudKeep === 1 && keep.selected === true);
-        assert.deepStrictEqual(render.received, [{ cmd: 'hud', hud_keep_shown: '1' }], 'one command to the render');
-        await until('saved', () => patch.received.some((m) => m.cmd === 'hud-keep-shown' && m.on === 1) && patch.map.hud_keep_shown === 1);
+        const patchBefore = patch.received.length;
+        speed.emit('focus', { row: 0xffffffff });
+        expectPreview(MAIN.wocSpeed.choices[1]);
+        speed.pick(3);
+        await until('asked of the phone', () => render.speedLimit === 'phone' && speed.shown() === 'Speed limit sign: Drawn by Apple Maps');
         await sleep(450);
-        keep.press();
-        await until('gives way again', () => render.hudKeep === 0 && keep.selected === false && patch.map.hud_keep_shown === 0);
-        render.hudKeep = null;   /* a render without the setting */
+        speed.pick(0);
+        await until('off', () => render.speedLimit === 'off' && speed.shown() === 'Speed limit sign: Off' && speedLine.text === 'Speed limit: Off');
+        await sleep(450);
+        speed.pick(1);
+        await until('automatic again', () => render.speedLimit === 'auto' && speed.shown() === 'Speed limit sign: Automatic');
+        carBox.press();
+        await until('no picture', () => render.carPicture === 0 && carBox.selected === false);
+        await sleep(450);
+        carBox.press();
+        await until('the picture', () => render.carPicture === 1 && carBox.selected === true);
+        assert.deepStrictEqual(render.received, [{ cmd: 'speed', mode: 'phone' }, { cmd: 'speed', mode: 'off' }, { cmd: 'speed', mode: 'auto' },
+            { cmd: 'car', on: '0' }, { cmd: 'car', on: '1' }], 'one command a change');
+        assert.strictEqual(patch.received.slice(patchBefore).filter((m) => m.cmd !== 'status').length, 0, 'patchd told nothing');
+        carBox.emit('focus', { value: 1 });
+        expectPreview(MAIN.wocCar);
+        render.carError = 'not a car picture';
         render.announce(render.state, render.reason);
-        await until('a render without it: greyed, unticked', () => keep.enabled === false && keep.selected === false);
-        render.received.length = 0;
-        await sleep(450);
-        keep.press();
-        await until('a greyed checkbox pressed: unticked again', () => keep.selected === false);
-        await sleep(100);
-        assert.deepStrictEqual(render.received, [], 'nothing sent');
-        render.hudKeep = 0;
+        await until('the picture cannot be read: said so', () => preview['0:Description'] === HINTS.carPicture);
+        render.carError = null;
         render.announce(render.state, render.reason);
-        await until('enabled again', () => keep.enabled === true);
-        await sleep(450);
-        showOn.pick(2);
-        await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&
-            byName.wocGuide.enabled === true);
-        byName.wocHudSize.emit('focus', { value: true });
-        expectPreview(MAIN.wocHudSize);
-        render.hudState = 'disabled';
-        render.announce(render.state, render.reason);
-        await until('disabled after errors', () => byName.wocHud.text === 'HUD map: Disabled after errors' &&
-            showOn.shown() === 'Show on: Cluster and HUD (experimental)' && hudRows().every((e) => e === false) && byName.wocHudCentre.enabled === false);
-        expectPreview(MAIN.wocHudSize, HINTS.hudDisabled);
-        render.hudState = null;
-        await sleep(450);
+        await until('read again', () => preview['0:Description'] === MAIN.wocCar.text);
+        console.log('ok   the speed limit sign: Automatic as shipped, each way through the render, the limit and whose sign it is on its line; ' +
+            "the car's picture on as shipped, flipped through the render, its failure in the preview");
+
+        /* Off: the map's row Off; the turn box, the sign and the car's
+         * picture greyed, as they were; saved; Cluster again */
+        await until('the cluster', () => showOn.shown() === 'Show on: Cluster' && showOn.enabled === true && byName.wocGuide.enabled === true);
         render.received.length = 0;
-        showOn.pick(2);
-        await sleep(100);
-        assert.deepStrictEqual(render.received, [], 'the choice it has: nothing sent');
         await sleep(450);
         showOn.pick(0);
-        await until('the cluster again', () => render.hud === 0 && showOn.shown() === 'Show on: Cluster' && byName.wocHud.text === 'HUD map: Off');
-        render.received.length = 0;
-        /* Off: the map on neither, both rows Off, the HUD's rows and the turn box greyed, saved; both again, Off from
-         * both, Cluster again */
-        const offShown = () => showOn.shown() === 'Show on: Off' && byName.wocMap.text === 'Cluster map: Off' &&
-            byName.wocHud.text === 'HUD map: Off' && byName.wocGuide.enabled === false && hudRows().every((e) => e === false) &&
-            byName.wocHudCentre.enabled === false && showOn.enabled === true;
-        const saves = () => patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)).length;
-        let saved = saves();
+        await sleep(100);
+        assert.deepStrictEqual(render.received, [], 'the choice it has: nothing sent');
+        const offShown = () => showOn.shown() === 'Show on: Off' && byName.wocMap.text === 'Cluster map: Off' && showOn.enabled === true &&
+            byName.wocGuide.enabled === false && speed.enabled === false && carBox.enabled === false;
+        const saved = mapWrites().length;
         await sleep(450);
-        showOn.pick(3);
-        await until('off from the cluster', () => render.cluster === 0 && render.hud === 0 && offShown());
+        showOn.pick(1);
+        await until('off', () => render.cluster === 0 && offShown());
         assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }], 'only the cluster off');
-        await until('off saved', () => saves() === saved + 1);
-        assert.deepStrictEqual(patch.received.slice(-1), [{ cmd: 'cluster', on: 0, profile: GUEST, own: 0 }]);
+        await until('off saved', () => mapWrites().length === saved + 1);
+        assert.deepStrictEqual(patch.received.slice(-1), [{ cmd: 'cluster', on: 0, profile: GUEST, own: 0 }],
+            'a write names the driver profile and the settings the page showed');
+        for (const name of ['wocGuide', 'wocSpeed', 'wocCar']) {
+            byName[name].emit('focus', { value: 1 });
+            assert.strictEqual(preview['0:Description'], HINTS.cluster, `${name}: what to choose first`);
+        }
         render.received.length = 0;
-        size.turn(1);
-        byName.wocHudLeft.emit('action');
+        speed.pick(3);
+        await until('a greyed value list picked: back where it was', () => speed.shown() === 'Speed limit sign: Automatic');
+        carBox.press();
+        await until('a greyed checkbox pressed: ticked again', () => carBox.selected === true);
         await sleep(100);
         assert.deepStrictEqual(render.received, [], 'greyed while off: nothing sent');
         await sleep(450);
-        showOn.pick(2);
-        await until('both from off', () => render.cluster === 1 && render.hud === 1 &&
-            showOn.shown() === 'Show on: Cluster and HUD (experimental)' && hudRows().every((e) => e === true) && byName.wocGuide.enabled === true);
-        render.received.length = 0;
-        saved = saves();
-        await sleep(450);
-        showOn.pick(3);
-        await until('off from both', () => render.cluster === 0 && render.hud === 0 && offShown());
-        assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }, { cmd: 'hud', on: '0' }], 'both off');
-        await until('off from both saved', () => saves() === saved + 2);
-        await sleep(450);
         showOn.pick(0);
-        await until('the cluster from off', () => render.cluster === 1 && render.hud === 0 && showOn.shown() === 'Show on: Cluster' &&
-            byName.wocGuide.enabled === true && /^Cluster map: Showing/.test(byName.wocMap.text));
-        render.received.length = 0;
-        /* the render on neither (its own configuration): Off shown, a choice to make */
+        await until('the cluster from off', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster' &&
+            byName.wocGuide.enabled === true && speed.enabled === true && carBox.enabled === true && /^Cluster map: Showing/.test(byName.wocMap.text));
+        /* the render off by its own configuration: Off shown, a choice to make */
         render.cluster = 0;
         render.announce(render.state, render.reason);
-        await until('neither', () => showOn.shown() === 'Show on: Off' && showOn.enabled === true &&
-            showOn.cells['1:ItemText'] === 'HUD (experimental)');
+        await until('off by itself', () => showOn.shown() === 'Show on: Off' && showOn.enabled === true);
         await sleep(450);
         showOn.pick(0);
         await until('the cluster', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster');
         render.received.length = 0;
-        console.log('ok   where the map shows: a value list, Cluster by default, each choice through the render and patchd, the HUD on first, ' +
-            'Off for neither, the HUD\'s rows and the turn box greyed then; the HUD: off by default with its size and position greyed; ' +
-            'the size slider, Position and Keep HUD map over BMW\'s pop-ups change it, the checkbox greyed for a render without it; ' +
-            'Disabled after errors greys them');
+        console.log('ok   where the map shows: Cluster by default, each choice through the render and patchd; Off greys the turn box, ' +
+            'the speed limit sign and the car\'s picture');
 
         /* ---- own settings per driver profile ---- */
         sessionUser = 'a1b2c3d4-0000-4000-8000-000000000001';
@@ -810,14 +765,12 @@ async function main() {
         assert(own.ticks.every((v) => v === true), `ticked from the press on, never unticked meanwhile: ${JSON.stringify(own.ticks)}`);
         await sleep(450);
         showOn.pick(1);
-        await until('A: the HUD alone, saved', () => render.hud === 1 && render.cluster === 0 && showOn.shown() === 'Show on: HUD (experimental)' &&
-            patch.map.hud === 1 && patch.map.cluster === 0);
+        await until('A: Off, saved', () => render.cluster === 0 && showOn.shown() === 'Show on: Off' && patch.map.cluster === 0);
         sessionUser = 'a1b2c3d4-0000-4000-8000-000000000002';
-        await until('B, without its own: the shared settings, the cluster', () => render.cluster === 1 && render.hud === 0 &&
+        await until('B, without its own: the shared settings, the cluster', () => render.cluster === 1 &&
             showOn.shown() === 'Show on: Cluster' && own.selected === false && own.enabled === true);
         sessionUser = 'a1b2c3d4-0000-4000-8000-000000000001';
-        await until('A again: its HUD, ticked', () => render.hud === 1 && render.cluster === 0 && showOn.shown() === 'Show on: HUD (experimental)' &&
-            own.selected === true);
+        await until('A again: its Off, ticked', () => render.cluster === 0 && showOn.shown() === 'Show on: Off' && own.selected === true);
         /* patchd put B's settings in effect before A's page write reached it
          * (the profile sync racing the page): refused, nothing saved, the
          * render back to the stored settings, the profile told again */
@@ -826,13 +779,13 @@ async function main() {
         patch.active = null;
         patch.map = patch.shared;
         const toldBefore = patch.count('profile');
+        render.received.length = 0;
         await sleep(450);
-        showOn.pick(3);
+        showOn.pick(0);
         await until('refused: the render back to the stored settings, A told again and its own on the render', () =>
-            patch.count('profile') > toldBefore && patch.current === sessionUser && render.hud === 1 && render.cluster === 0 &&
-            showOn.shown() === 'Show on: HUD (experimental)');
+            patch.count('profile') > toldBefore && patch.current === sessionUser && render.cluster === 0 && showOn.shown() === 'Show on: Off');
         assert(mapWrites().slice(-1)[0].profile === sessionUser && mapWrites().slice(-1)[0].own === 1, 'the write named A\'s own settings');
-        assert(render.received.some((m) => m.cmd === 'hud' && m.on === '0'), 'the render had taken the pick');
+        assert(render.received.some((m) => m.cmd === 'cluster' && m.on === '1'), 'the render had taken the pick');
         assert.strictEqual(JSON.stringify(patch.own[sessionUser]), aOwn, 'A\'s own settings unchanged');
         assert.strictEqual(JSON.stringify(patch.shared), shared, 'the shared settings unchanged');
         console.log('ok   a page write patchd refuses (another driver profile in effect): nothing saved, the render back to the ' +
@@ -840,7 +793,7 @@ async function main() {
         await sleep(450);
         own.press();
         await until('unticked: the shared settings back', () => own.selected === false && own.enabled === true && render.cluster === 1 &&
-            render.hud === 0 && showOn.shown() === 'Show on: Cluster');
+            showOn.shown() === 'Show on: Cluster');
         const told = patch.count('profile');
         sessionUser = '';
         await until('empty reads: greyed, the line shown', () => own.enabled === false && showOn.enabled === false &&
@@ -863,11 +816,10 @@ async function main() {
          * in effect (the shared ones, on the cluster): the page opened, it is
          * moved to them */
         render.cluster = 0;
-        render.hud = 1;
         render.received.length = 0;
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
         await until('page reads the current state', () => status.text === 'Status: Patched' && byName.wocMap.text === 'Cluster map: Waiting for the phone');
-        await until('the stored settings on the render and the page', () => render.cluster === 1 && render.hud === 0 &&
+        await until('the stored settings on the render and the page', () => render.cluster === 1 &&
             showOn.shown() === 'Show on: Cluster');
         console.log('ok   the page opened: the render moved to the settings stored for the driver profile in effect');
 
@@ -875,7 +827,7 @@ async function main() {
          * yet come: back in focus, the page loads the new driver's stored
          * settings at once */
         const B = 'a1b2c3d4-0000-4000-8000-000000000002';
-        patch.own[B] = { cluster: 0, hud: 1, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0 };
+        patch.own[B] = Object.assign({}, patch.map, { cluster: 0 });
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
         await until('hidden', () => render._clients.size === 0 && patch._clients.size === 0);
         sync._pollMs = 600000;
@@ -884,8 +836,8 @@ async function main() {
         sessionUser = B;
         const t0 = Date.now();
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
-        await until('B\'s own settings: the HUD alone', () => sync.profile === B && render.hud === 1 && render.cluster === 0 &&
-            showOn.shown() === 'Show on: HUD (experimental)' && showOn.enabled === true);
+        await until('B\'s own settings: Off', () => sync.profile === B && render.cluster === 0 &&
+            showOn.shown() === 'Show on: Off' && showOn.enabled === true);
         assert(Date.now() - t0 < 1500, `at once, not at a poll: ${Date.now() - t0} ms`);
         console.log('ok   back in focus after a driver switch in the background: the new driver\'s stored settings at once');
         sessionUser = 'a1b2c3d4-0000-4000-8000-000000000001';
@@ -1039,11 +991,11 @@ async function main() {
             'wocTurnCard', 'wocTurnCardCp', 'wocTurnCardHint', 'wocTurnCardShow', 'wocWifi', 'wocWifiHint'], 'only the conditional rows are shown and hidden');
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocTurnCard|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title' && d.type !== 'preview')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
-        ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoom', 'wocAaCard', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocHudSize',
-            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocCpColours', 'wocCpSameView']
+        ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoom', 'wocAaCard', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocSpeed',
+            'wocCar', 'wocCpColours', 'wocCpSameView']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
-        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
+        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocSpeedStatus', 'wocRestartStatus']
             .forEach((n) => assert(valueRow.test(byName[n].text), `${n}: "${byName[n].text}" as Name: Value`));
         console.log('ok   only conditional rows change visibility, disabled controls stay in place and status labels include their values');
 
@@ -1176,28 +1128,29 @@ async function main() {
         const de = require('../src/locales.js').find((l) => l.code === 'de');
         const deWords = de.words;
         byName.wocShowOn.emit('focus', { row: 1 });
-        de.words = { [MAIN.wocShowOn.choices[1].text]: 'Nur auf der Windschutzscheibe anzeigen.', Patch: 'Patchen', 'Remove patch': 'Patch entfernen', General: 'Allgemein', 'Save logs': 'Logs speichern',
+        de.words = { [MAIN.wocShowOn.choices[1].text]: 'Das Kombi wieder BMW überlassen.', Patch: 'Patchen', 'Remove patch': 'Patch entfernen', General: 'Allgemein', 'Save logs': 'Logs speichern',
             'Status: {0}': 'Zustand: {0}', 'Saved logs: {0}': 'Gespeicherte Logs: {0}', "Hide BMW's turn box": 'BMW-Abbiegebox ausblenden',
-            'HUD map: {0}': 'Karte im HUD: {0}', 'Show on': 'Anzeigen auf', 'HUD (experimental)': 'HUD (experimentell)', 'Move left': 'Nach links',
+            'Speed limit: {0}': 'Tempolimit: {0}', 'Show on': 'Anzeigen auf', 'From the centre screen': 'Vom mittleren Bildschirm',
+            'Show my car when there is no map': 'Mein Auto ohne Karte zeigen',
             'Cluster map colours': 'Kartenfarben im Kombi', Light: 'Hell' };
-        const before = ['wocStatus', 'wocAaStatus', 'wocMap', 'wocLogsStatus', 'wocHud'].map((n) => byName[n].text);
+        const before = ['wocStatus', 'wocAaStatus', 'wocMap', 'wocLogsStatus', 'wocSpeedStatus'].map((n) => byName[n].text);
         displayLanguage('DEUTSCH');
         await until('German', () => byName.wocEnable.text === 'Patchen' && byName.wocAaDisable.text === 'Patch entfernen' &&
             byName.wocHeadGeneral.text === 'Allgemein' && byName.wocLogsSave.text === 'Logs speichern' &&
             byName.wocGuide.text === 'BMW-Abbiegebox ausblenden' && byName.wocStatus.text === before[0].replace(/^Status:/, 'Zustand:') &&
             byName.wocAaStatus.text === before[1].replace(/^Status:/, 'Zustand:') && byName.wocLogsStatus.text.startsWith('Gespeicherte Logs: ') &&
-            byName.wocHud.text === before[4].replace(/^HUD map:/, 'Karte im HUD:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
-            byName.wocShowOn.cells['1:ItemText'] === 'HUD (experimentell)' && byName.wocShowOn.cells['0:ItemText'] === 'Cluster' &&
-            byName.wocHudLeft.text === 'Nach links' && byName.wocCpColours.cells.HeaderText === 'Kartenfarben im Kombi' &&
+            byName.wocSpeedStatus.text === before[4].replace(/^Speed limit:/, 'Tempolimit:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
+            byName.wocSpeed.cells['2:ItemText'] === 'Vom mittleren Bildschirm' && byName.wocShowOn.cells['0:ItemText'] === 'Cluster' &&
+            byName.wocCar.text === 'Mein Auto ohne Karte zeigen' && byName.wocCpColours.cells.HeaderText === 'Kartenfarben im Kombi' &&
             byName.wocCpColours.cells['1:ItemText'] === 'Hell' && byName.wocCpColours.cells['2:ItemText'] === 'Dark');
-        assert.strictEqual(preview['0:Description'], 'Nur auf der Windschutzscheibe anzeigen.');
+        assert.strictEqual(preview['0:Description'], 'Das Kombi wieder BMW überlassen.');
         assert.strictEqual(byName.wocCpColours.cells['1:ItemSelectionText'], 'Hell');
         assert.strictEqual(byName.wocMap.text, before[2], 'a word German lacks: its English');
         assert.strictEqual(byName.wocTurnCard.cells.HeaderText, 'Turn card', 'a word German lacks: its English');
         displayLanguage('ENGLISCH__US');
         await until('English again', () => byName.wocEnable.text === 'Patch' && byName.wocHeadGeneral.text === 'General' &&
             byName.wocLogsSave.text === 'Save logs' && byName.wocGuide.text === "Hide BMW's turn box" && byName.wocStatus.text === before[0] &&
-            byName.wocHud.text === before[4] && byName.wocHudLeft.text === 'Move left' && byName.wocCpColours.cells.HeaderText === 'Cluster map colours');
+            byName.wocSpeedStatus.text === before[4] && byName.wocCar.text === 'Show my car when there is no map' && byName.wocCpColours.cells.HeaderText === 'Cluster map colours');
         expectPreview(MAIN.wocShowOn.choices[1]);
         de.words = deWords;
         console.log('ok   a display language change writes every row again in its words, English for a word it lacks');
@@ -1209,106 +1162,8 @@ async function main() {
     }
 }
 
-async function mainId8() {
-    Object.keys(UI.containers).forEach((cid) => {
-        const props = UI.containers[cid].properties || {};
-        assert(!props.ParentState, `container ${cid}: no ParentState`);
-    });
-    assert.deepStrictEqual(UI.containers['2'].properties, { Preview: { value: 83, type: 'UInt' } }, 'Logs state links its ContentPreview QR component');
-    assert.strictEqual(UI.containers['2'].components['83'].type, 'preview', 'QR code is a preview component');
-    assert(!UI.containers['2'].components['83'].properties, 'preview component has no properties');
-    const widgets = new Set([...XML.matchAll(/widget="(\w+)"/g)].map((m) => m[1]));
-    assert.deepStrictEqual([...widgets].sort(), [
-        'LT_Button_1Row', 'LT_Button_Checkbox', 'LT_Button_Dropdown',
-        'LT_Label_1Row', 'LT_Label_Header_1Row', 'LT_PreviewTable_QRCode',
-        'LT_ScrollLabel', 'LT_Slider_LeftJustified_Fill_Steps',
-        'LT_State_ListTable', 'LT_State_Wide_List'
-    ], 'only iDrive 8 widgets');
-    assert(APP_JSON.application.uiDescriptions.some((d) => d.hmi.includes('ID8') && /ID8\/application\.xml$/.test(d.applicationFilePath)) &&
-        APP_JSON.application.variantGroups[0].hmi.includes('ID8'), 'application.json names iDrive 8\'s description and texts');
-    console.log('ok   iDrive 8\'s description: native widgets, ContentPreview QR, no ParentState');
-
-    const render = new FakeRender(RSOCK);
-    const patch = new FakePatch(PSOCK);
-    const lserver = new FakeLogs(LSOCK);
-    await render.listen();
-    await patch.listen();
-    await lserver.listen();
-    patch.res = null;
-    patch.safe = null;
-    patch.announce('patched', 'high', null);
-    render.idrive8();
-    try {
-        process.exit = (code) => { throw new Error(`process.exit(${code})`); };
-        runSource();
-        await until('page shows the cluster\'s own map', () => byName.wocMap.cells['0:Text'] === 'Cluster map: Shown by the cluster' &&
-            byName.wocStatus.cells['0:Text'] === 'Status: Patched');
-        assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
-        assert.strictEqual(byName.wocEnable.cells['0:Text'], 'Patch', 'button text in Text');
-        assert.strictEqual(byName.wocHeadGeneral.cells['0:Text'], 'General', 'header text in Text');
-        const showOn = byName.wocShowOn;
-        const rows = Object.values(UI.containers).map((c) => Object.values(c.components).find((d) => d.name === 'wocShowOn')).find(Boolean).rows;
-        assert.deepStrictEqual(rows.map((r) => r.ItemText.value), ['Cluster', 'Cluster and HUD (experimental)'], 'Show on: two choices');
-        await until('Show on: Cluster (closed label refreshed)', () => showOn.shown() === 'Show on: Cluster' &&
-            showOn.closedLabel === 'Cluster' && showOn.enabled === true && showOn.cells['1:ItemText'] === 'Cluster and HUD (experimental)' &&
-            showOn.cells['2:ItemText'] === undefined);
-        const size = byName.wocHudSize, keep = byName.wocHudKeep, guide = byName.wocGuide;
-        assert(size.enabled === false && byName.wocHud.cells['0:Text'] === 'HUD map: Off', 'the HUD off: its rows greyed');
-        showOn.pick(1);
-        await until('the HUD picked beside the cluster', () => render.hud === 1 && render.cluster === 1 && patch.map.hud === 1 &&
-            showOn.shown() === 'Show on: Cluster and HUD (experimental)' && showOn.closedLabel === 'Cluster and HUD (experimental)' &&
-            byName.wocHud.cells['0:Text'] === 'HUD map: Showing');
-        assert(!render.received.some((m) => m.cmd === 'cluster' && m.on === '0'), 'no cluster off sent');
-        console.log('ok   iDrive 8: Show on offers Cluster, and Cluster and HUD; the HUD picked beside the cluster\'s own map, its closed label refreshed');
-        for (const name of ['wocTurnCard', 'wocTurnCardShow', 'wocCpColours', 'wocAaZoom', 'wocAaCard']) {
-            assert.strictEqual(byName[name].visible, false, name);
-        }
-        await until('Size slider enabled at Standard', () => size.enabled === true && size.cells['0:TextDescription'] === 'Size: Standard' &&
-            size.cells['0:Value'] === HUD_SIZE_STEPS);
-        size.turn(-1);
-        await until('slider step saved', () => patch.received.some((m) => m.cmd === 'hud-size') && render.hudWidth === 80);
-        byName.wocHudRight.press();
-        await until('moved right', () => render.hudX === 10);
-        assert(keep.enabled === false && guide.enabled === false && guide.selected === false,
-            'Keep HUD map over BMW\'s pop-ups and Hide BMW\'s turn box unavailable');
-        console.log('ok   iDrive 8: Size from Standard (the widest step) and Position act; Keep over pop-ups and the turn box greyed');
-        await sleep(400);
-        showOn.pick(0);
-        await until('the HUD off again', () => render.hud === 0 && render.cluster === 1 && showOn.shown() === 'Show on: Cluster' &&
-            size.enabled === false);
-        /* the checkbox widget itself: its tick in eParam_RowSelected, greyed while unavailable */
-        render.hide = 1;
-        render.guideDisabled = 0;
-        render.stream(true);
-        await until('ticked', () => guide.selected === true && guide.enabled === true);
-        render.guideDisabled = 1;
-        render.stream(true);
-        await until('unavailable', () => guide.selected === false && guide.enabled === false);
-        console.log('ok   iDrive 8: checkBox uses eParam_RowSelected and greys when unavailable');
-
-        /* Logs page: QR code written as Graphic ResourceId on preview component */
-        byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
-        byName.ST_OnlineApps_WazeClusterLogs.emit('visible', { visible: true });
-        await until('logs QR rendered', () => typeof byName.wocLogsPreview.cells['0:Graphic'] === 'string' &&
-            rhmi.handles.has(byName.wocLogsPreview.cells['0:Graphic']));
-        const file = byName.wocLogsPreview.cells['0:Graphic'];
-        const qr = fs.readFileSync(file);
-        assert.strictEqual(qr.readUInt32BE(16), qr.readUInt32BE(20), 'Hmi8 QR preview is square');
-        lserver.url = null;
-        lserver.announce();
-        await until('Hmi8 drops the expired QR code', () => byName.wocLogsPreview.cells['0:Graphic'] === 'preview-logs.png' &&
-            !rhmi.handles.has(file) && !fs.existsSync(file));
-        console.log('ok   iDrive 8: square Logs QR appears in Graphic and clears when the hotspot goes away');
-    } finally {
-        await lserver.close();
-        await render.close();
-        await patch.close();
-        [RSOCK, PSOCK, PENDING, LSOCK].forEach((p) => { try { fs.unlinkSync(p); } catch (e) { /* gone */ } });
-    }
-}
-
 /* The app's sockets keep retrying, so the run ends here. */
-(HMI === 'ID8' ? mainId8 : main)().then(() => {
+main().then(() => {
     console.log('all passed');
     exit(0);
 }, (err) => {

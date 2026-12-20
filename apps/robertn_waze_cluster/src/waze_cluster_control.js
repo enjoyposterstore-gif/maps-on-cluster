@@ -13,21 +13,21 @@
  *   Render control socket (RENDER_PATH)
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
  *                   {"cmd":"turn_card","mode":"off"|"bottom"|"top"|"phone"}
- *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"}
- *                    the map's settings (patchd saves them)
- *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported"|"native",
- *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
- *                    "hud_state","hud_width_pct","hud_standard_pct","hud_x","hud_y","hud_keep_shown"}
- *                   (hud_keep_shown 0|1, absent from a tool before it; hud_standard_pct:
- *                    the default size's width where it is not iDrive 7's, as on iDrive 8)
- *                   (unsupported: the head unit refuses the tool, which stays idle;
- *                    native: iDrive 8, whose cluster draws the map itself; cluster is
- *                    always 1 there and the HUD map works as on iDrive 7)
+ *                   {"cmd":"cluster","on":"0"|"1"}  the map on the cluster (patchd saves it)
+ *                   {"cmd":"speed","mode":"off"|"auto"|"screen"|"phone"}  the speed limit sign
+ *                   {"cmd":"car","on":"0"|"1"}  the car's picture while no map is there
+ *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
+ *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster",
+ *                    "speed_limit","speed_source","speed","car_picture","car_shown","car_error"}
+ *                   (unsupported: the head unit refuses the tool, which stays idle)
+ *                   (speed_source: where the limit comes from now, "screen" or "phone", else
+ *                    "none", "no_map" or "off"; speed: the limit, 0 for none; the four
+ *                    are absent from a tool before them, as car_picture is)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
  *                    renderer keeps BMW's turn box shown whatever the switch)
  *                   (bmw_route 1: only while BMW's own route guides and the map is off
- *                    on the cluster and the HUD for it)
+ *                    for it)
  *                   (turn_card: the overlay's position or "off". carplay_card 0|1:
  *                    the phone's own card, only with a CarPlay layout that supports it)
  *                   (turn_card_blocked "off"|"assisted_driving_view": only while the
@@ -138,22 +138,13 @@ const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed 
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
 const SIZE = '1088x480';
-/* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
- * whole), HUD_SIZE_STEPS of them. Standard (0) counts as the render's hud_standard_pct, else HUD_STANDARD_PCT,
- * about what iDrive 7's fitted box is. */
-const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
-const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
 /* Where the map can show, the choices in their order on the page. */
-const SHOWN_ON = ['cluster', 'hud', 'both', 'off'];
-/* iDrive 8's: its cluster always shows the map, so the HUD map is the choice. */
-const SHOWN_ON_ID8 = ['cluster', 'both'];
-/* The HUD map moved from its centre, HUD_MOVE_PX a press, within +-HUD_MOVE_MAX; the render holds it inside the
- * HUD and reports the offset as far as it went. An asked size or place shows until the render's status has it,
- * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
-const HUD_MOVE_PX = 10, HUD_MOVE_MAX = 400, HUD_ASKED_MS = 300;
+const SHOWN_ON = ['cluster', 'off'];
+/* The speed limit sign: none, whichever way works, read off the map on the
+ * centre screen, or drawn by the phone. */
+const SPEED_MODES = ['off', 'auto', 'screen', 'phone'];
 /* how long a load waits for the render to show the stored settings */
 const STORED_MS = 1000;
-const MOVES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 /* One newline-delimited-JSON stream socket, reconnecting while open.
  * link: 'down' | 'up' | 'absent' (ENOENT) | 'refused' (ECONNREFUSED) | 'failed'.
@@ -370,36 +361,21 @@ function failedText(st, product, canPatch) {
     return canPatch ? t('Failed — press Patch to try again') : t('Failed');
 }
 
-/* Where a render status shows the map: 'cluster', 'hud', 'both', 'off'
- * (neither), or null while it has not said. */
+/* Where a render status shows the map: 'cluster' or 'off', or null while it
+ * has not said. */
 function shownOnOf(rs) {
-    const said = (v) => v === 0 || v === 1;
-    if (!said(rs.cluster) || !said(rs.hud)) {
-        return null;
-    }
-    const cluster = rs.cluster === 1, hud = rs.hud === 1;
-    return cluster && hud ? 'both' : cluster ? 'cluster' : hud ? 'hud' : 'off';
+    return rs.cluster === 1 ? 'cluster' : rs.cluster === 0 ? 'off' : null;
 }
 
-/* The render's commands for map settings as patchd keeps them: a display
- * turned on first, so a switch from one display to the other never passes
- * through neither, then the HUD's size, place and whether it stays shown
- * over BMW's pop-ups (from a patchd that has it). */
+/* The render's command for the map settings as patchd keeps them (patchd's
+ * HUD settings, of versions with the map on the HUD, are for none). */
 function renderCommands(s) {
-    const on = (v) => (v ? '1' : '0');
-    const shows = ['cluster', 'hud'].sort((a, b) => s[b] - s[a]);
-    const hud = { cmd: 'hud', hud_width_pct: String(s.hud_width_pct), hud_x: String(s.hud_offset_x), hud_y: String(s.hud_offset_y) };
-    if (s.hud_keep_shown === 0 || s.hud_keep_shown === 1) {
-        hud.hud_keep_shown = on(s.hud_keep_shown);
-    }
-    return shows.map((d) => ({ cmd: d, on: on(s[d]) })).concat([hud]);
+    return [{ cmd: 'cluster', on: s.cluster ? '1' : '0' }];
 }
 
 /* Whether the render's status shows map settings as patchd keeps them. */
 function renderShows(rs, s) {
-    return rs.cluster === s.cluster && rs.hud === s.hud && rs.hud_width_pct === s.hud_width_pct &&
-        rs.hud_x === s.hud_offset_x && rs.hud_y === s.hud_offset_y &&
-        (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown);
+    return rs.cluster === s.cluster;
 }
 
 /* After a zoom or turn-card value that waits for the next head-unit start. */
@@ -431,6 +407,7 @@ class WazeClusterControl extends EventEmitter {
         this.captureState = { state: 'unavailable' };
         this.renderStatus = null;   /* the render tool's last status while connected */
         this._turnCardAsked = null; /* the turn card a pick asked for, until the render's status has it */
+        this._speedAsked = null;    /* the speed limit sign's, the same way */
         /* what a map setting written now is for ({profile, own}), null while
          * none may be written; {} names none (a page without driver profiles) */
         this._writeTarget = () => ({});
@@ -460,7 +437,7 @@ class WazeClusterControl extends EventEmitter {
             this.renderStatus = null;
             this._askedShownOn = null;
             this._turnCardAsked = null;
-            this._clearAskedHud();
+            this._speedAsked = null;
             this.emit('change');
         };
         this.render.on('connect', reset);
@@ -504,9 +481,6 @@ class WazeClusterControl extends EventEmitter {
 
     _dropAsked() {
         this._askedShownOn = null;
-        this._clearAskedHud();
-        clearTimeout(this._askedPosTimer);
-        this._askedPos = null;
     }
 
     /* The render to the map settings stored for the driver profile in
@@ -551,8 +525,7 @@ class WazeClusterControl extends EventEmitter {
         }
         this._stored = null;
         const s = st.settings;
-        const asked = !!this._askedShownOn || this._askedHud != null || !!this._askedPos;
-        if (asked && !st.moved) {
+        if (this._askedShownOn && !st.moved) {
             this._storedShown(null, true);
             return;
         }
@@ -573,15 +546,13 @@ class WazeClusterControl extends EventEmitter {
 
     /* Close both; the tools keep running. */
     close() {
-        clearTimeout(this._askedPosTimer);
         clearTimeout(this._turnCardExample);
         this._turnCardExample = null;
-        this._askedPos = null;
         this._turnCardAsked = null;
+        this._speedAsked = null;
         this._stored = null;
         this._isOpen = false;
         this._storedShown(null, true);
-        this._clearAskedHud();
         this.render.close();
         this.patch.close();
         this.renderStatus = null;
@@ -622,9 +593,9 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
-    /* ---- where the map shows: the cluster, the HUD (experimental), both or neither (Off) ---- */
-    /* 'cluster', 'hud', 'both' or 'off': as just asked for until the render
-     * reports it, else as the render last said; null while it has not. */
+    /* ---- whether the map shows on the cluster ---- */
+    /* 'cluster' or 'off': as just asked for until the render reports it,
+     * else as the render last said; null while it has not. */
     shownOn() {
         if (this._loading()) {
             return null;
@@ -632,225 +603,101 @@ class WazeClusterControl extends EventEmitter {
         return this._askedShownOn || (this.renderStatus && shownOnOf(this.renderStatus));
     }
 
-    /* Whether the map shows on the cluster / the HUD; null while the render has not said. */
+    /* Whether the map shows on the cluster; null while the render has not said. */
     clusterOn() {
-        return this._shows('cluster');
-    }
-
-    hudOn() {
-        return this._shows('hud');
-    }
-
-    _shows(display) {
-        const rs = this.renderStatus;
-        if (!this._askedShownOn && !(rs && (rs[display] === 0 || rs[display] === 1))) {
-            return null;
-        }
         const on = this.shownOn();
-        return on === null ? null : on === 'both' || on === display;
+        return on === null ? null : on === 'cluster';
     }
 
     /* A choice goes to the render and is saved by patchd, for the driver
      * profile's settings in effect: both connected, the profile settled. */
     canChooseShownOn() {
-        const conflict = this.patchStatus && this.patchStatus.conflict;
-        if (this.native() && conflict && !/^built in on this cluster/.test(conflict)) return false;
-        return this.render.connected() && this.connectedPatch() && this.clusterOn() !== null && this.hudOn() !== null &&
-            !!this._writeTarget();
+        return this.render.connected() && this.connectedPatch() && this.clusterOn() !== null && !!this._writeTarget();
     }
 
-    /* Shows the map on the cluster, the HUD, both or neither ('off': BMW's
-     * own content on both): the render at once, patchd saves it. A display
-     * turned on goes first, so a switch from one display to the other never
-     * passes through neither. */
+    /* Shows the map on the cluster, or not ('off': BMW's own content there):
+     * the render at once, patchd saves it. */
     showOn(choice) {
-        if (!(this.native() ? SHOWN_ON_ID8 : SHOWN_ON).includes(choice) || !this.canChooseShownOn() || choice === this.shownOn()) {
+        if (!SHOWN_ON.includes(choice) || !this.canChooseShownOn() || choice === this.shownOn()) {
             return;
         }
-        const want = { cluster: choice === 'cluster' || choice === 'both', hud: choice === 'hud' || choice === 'both' };
-        const changes = ['cluster', 'hud'].filter((d) => this._shows(d) !== want[d]).sort((a, b) => want[b] - want[a]);
         this._askedShownOn = choice;
-        this._write(changes.map((d) => [{ cmd: d, on: want[d] ? '1' : '0' }, { cmd: d, on: want[d] ? 1 : 0 }]));
+        const on = choice === 'cluster';
+        this._write([[{ cmd: 'cluster', on: on ? '1' : '0' }, { cmd: 'cluster', on: on ? 1 : 0 }]]);
         this.emit('change');
     }
 
-    /* True while cluster-render's mapping guard keeps the HUD off. */
-    hudDisabled() {
+    /* ---- the speed limit sign ---- */
+    _reportedSpeedMode() {
+        const v = this.renderStatus && this.renderStatus.speed_limit;
+        return SPEED_MODES.includes(v) ? v : null;
+    }
+
+    /* Where the sign is to come from: as just asked for, else as the render
+     * last said; null while it has not (or a tool without the sign). */
+    speedMode() {
+        return this._speedAsked || this._reportedSpeedMode();
+    }
+
+    /* The sign goes over the map on the cluster. */
+    canSetSpeedMode() {
+        return this.speedMode() !== null && this.clusterOn() !== false;
+    }
+
+    /* The render saves it. */
+    setSpeedMode(mode) {
+        if (this.canSetSpeedMode() && SPEED_MODES.includes(mode) && mode !== this.speedMode()) {
+            this._speedAsked = mode;
+            this.render.send({ cmd: 'speed', mode });
+            this.emit('change');
+        }
+    }
+
+    /* The limit now and whose sign it is on, to see which way works. */
+    speedText() {
+        return t('Speed limit: {0}', this._speedState());
+    }
+
+    _speedState() {
         const rs = this.renderStatus;
-        return !!(rs && rs.hud_state === 'disabled');
-    }
-
-    hudText() {
-        return t('HUD map: {0}', this._hudState());
-    }
-
-    _hudState() {
-        const on = this.hudOn();
-        if (this.render.link !== 'up' || on === null) {
+        if (this.render.link !== 'up' || this._reportedSpeedMode() === null) {
             return t('Unavailable');
         }
-        if (!on) {
-            return t('Off');
-        }
-        if (this.renderStatus && this.renderStatus.bmw_route) {
-            return t('Hidden while BMW navigation guides');
-        }
-        if (this.hudDisabled()) {
-            return t('Disabled after errors');
-        }
-        switch (this.renderStatus.hud_state) {
-        case 'showing':
-            return t('Showing');
-        case 'starting':
-            return t('Starting…');
-        case 'error':
-            return t('Error');
-        case 'frozen':
-            return t('Frozen');
+        switch (rs.speed_source) {
         case 'off':
             return t('Off');
+        case 'screen':
+            return t('{0} mph, read from the centre screen', rs.speed);
+        case 'phone':
+            return t('{0} mph, drawn by the phone', rs.speed);
+        case 'no_map':
+            return t('Waiting for the map');
         default:
-            return t('Waiting for the phone');
+            return t('No sign found');
         }
     }
 
-    /* ---- the HUD map's size ---- */
-    hudWidth() {
-        if (this._loading()) {
-            return null;
-        }
-        if (this._askedHud != null) {
-            return this._askedHud;
-        }
-        const v = this.renderStatus && this.renderStatus.hud_width_pct;
-        return typeof v === 'number' ? v : null;
-    }
-
-    hudSizeText() {
-        const w = this.hudWidth();
-        return t('Size: {0}', w == null ? '—' : w === 0 ? t('Standard') : t('{0} %', w));
-    }
-
-    /* The size and place change only while the HUD is on and not disabled. */
-    canChangeHudSize() {
-        return this.canChooseShownOn() && this.hudOn() === true && !this.hudDisabled();
-    }
-
-    /* The size as a slider position, 0 (HUD_MIN_PCT) to HUD_SIZE_STEPS
-     * (HUD_MAX_PCT); Standard sits at the step at or below its width (the
-     * render's hud_standard_pct: 85 % on iDrive 8, else ~57 %). Null while
-     * the render has not said. */
-    hudSizeStep() {
-        const w = this.hudWidth();
-        if (w == null) {
-            return null;
-        }
-        const rs = this.renderStatus, standard = rs && typeof rs.hud_standard_pct === 'number' ? rs.hud_standard_pct : HUD_STANDARD_PCT;
-        const pct = Math.max(HUD_MIN_PCT, Math.min(HUD_MAX_PCT, w || standard));
-        return Math.floor((pct - HUD_MIN_PCT) / HUD_STEP_PCT);
-    }
-
-    /* The HUD map at a slider position: the render at once, patchd saves it. */
-    setHudSizeStep(step) {
-        if (!Number.isInteger(step) || step < 0 || step > HUD_SIZE_STEPS || !this.canChangeHudSize() || step === this.hudSizeStep()) {
-            return;
-        }
-        const pct = HUD_MIN_PCT + step * HUD_STEP_PCT;
-        this._askedHud = pct;
-        clearTimeout(this._askedHudTimer);
-        this._askedHudTimer = setTimeout(() => {
-            this._askedHud = null;
-            this.emit('change');
-        }, HUD_ASKED_MS);
-        this._write([[{ cmd: 'hud', hud_width_pct: String(pct) }, { cmd: 'hud-size', hud_width_pct: pct }]]);
-        this.emit('change');
-    }
-
-    _clearAskedHud() {
-        clearTimeout(this._askedHudTimer);
-        this._askedHud = null;
-    }
-
-    /* ---- where the HUD map is: moved from its centre, in HUD pixels ---- */
-    hudOffset() {
-        if (this._loading()) {
-            return null;
-        }
-        if (this._askedPos) {
-            return this._askedPos;
-        }
-        const s = this.renderStatus;
-        return s && typeof s.hud_x === 'number' ? [s.hud_x, s.hud_y] : null;
-    }
-    /* Moves it a step (left / right / up / down): the render moves it at once, patchd saves it. */
-    moveHud(dir) {
-        const d = MOVES[dir];
-        const at = this.hudOffset();
-        if (!d || !at || !this.canChangeHudSize()) {
-            return;
-        }
-        const clamp = (v) => Math.max(-HUD_MOVE_MAX, Math.min(HUD_MOVE_MAX, v));
-        this._setHudPos(clamp(at[0] + d[0] * HUD_MOVE_PX), clamp(at[1] + d[1] * HUD_MOVE_PX));
-    }
-    canCentreHud() {
-        const at = this.hudOffset();
-        return this.canChangeHudSize() && !!at && (at[0] !== 0 || at[1] !== 0);
-    }
-    centreHud() {
-        if (this.canCentreHud()) {
-            this._setHudPos(0, 0);
-        }
-    }
-    _setHudPos(x, y) {
-        this._askedPos = [x, y];
-        clearTimeout(this._askedPosTimer);
-        this._askedPosTimer = setTimeout(() => {
-            this._askedPos = null;
-            this.emit('change');
-        }, HUD_ASKED_MS);
-        this._write([[{ cmd: 'hud', hud_x: String(x), hud_y: String(y) }, { cmd: 'hud-pos', hud_x: x, hud_y: y }]]);
-        this.emit('change');
-    }
-    /* ---- the HUD map over BMW's pop-ups ---- */
-    /* True while the HUD map stays shown over them, false while it gives way;
-     * null while the render has not said. */
-    hudKeepShown() {
-        if (this._loading()) {
-            return null;
-        }
-        const v = this.renderStatus && this.renderStatus.hud_keep_shown;
+    /* ---- the car's picture while no map is there ---- */
+    /* As the render last said; null while it has not (or a tool without it). */
+    carPicture() {
+        const v = this.renderStatus && this.renderStatus.car_picture;
         return v === 0 || v === 1 ? v === 1 : null;
     }
-    /* Changes as the size and place do; not on iDrive 8, whose HUD has no
-     * pop-ups the map gives way to. */
-    canKeepHud() {
-        return this.canChangeHudSize() && this.hudKeepShown() !== null && !this.native();
+
+    canSetCarPicture() {
+        return this.carPicture() !== null && this.clusterOn() !== false;
     }
 
-    native() {
-        const rs = this.renderStatus;
-        return !!(rs && rs.state === 'native');
-    }
-    /* Flips it: the render at once, patchd saves it; the render's next status shows it. */
-    toggleHudKeep() {
-        if (this.canKeepHud()) {
-            const keep = !this.hudKeepShown();
-            this._write([[{ cmd: 'hud', hud_keep_shown: keep ? '1' : '0' }, { cmd: 'hud-keep-shown', on: keep ? 1 : 0 }]]);
-        }
+    /* The picture cannot be read. */
+    carPictureFailed() {
+        return !!(this.renderStatus && this.renderStatus.car_error);
     }
 
-    hudPositionText() {
-        const at = this.hudOffset();
-        if (!at) {
-            return t('Position: {0}', '—');
+    /* Flips it; the render saves it and its next status shows it. */
+    toggleCarPicture() {
+        if (this.canSetCarPicture()) {
+            this.render.send({ cmd: 'car', on: this.carPicture() ? '0' : '1' });
         }
-        const [x, y] = at;
-        if (!x && !y) {
-            return t('Position: {0}', t('Centre'));
-        }
-        const h = x > 0 ? t('{0} px right', x) : x < 0 ? t('{0} px left', -x) : '';
-        const v = y > 0 ? t('{0} px down', y) : y < 0 ? t('{0} px up', -y) : '';
-        return t('Position: {0}', h && v ? t('{0}, {1}', h, v) : h || v);
     }
 
     /* CarPlay's Patch button is offered for an original (never patched, or reverted), an
@@ -938,9 +785,7 @@ class WazeClusterControl extends EventEmitter {
     }
 
     _mapState() {
-        /* iDrive 8 coded for its IC box (built in): the cluster shows CarPlay's map without a patch */
-        const ps = this.patchStatus, builtIn = !!(ps && /^built in on this cluster/.test(ps.conflict || ''));
-        if ((!(this.native() && builtIn) && !this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
+        if ((!this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
             return t('Off');
         }
         if (this.render.link !== 'up') {
@@ -961,8 +806,6 @@ class WazeClusterControl extends EventEmitter {
             return t('Frozen');
         case 'unsupported':
             return t('Unavailable');
-        case 'native':
-            return rs.reason === 'Waiting for the phone' ? t('Waiting for the phone') : t('Shown by the cluster');
         default:
             return (rs && rs.reason) || t('Waiting for the phone');
         }
@@ -1007,7 +850,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* The card follows the map on the cluster. */
     canSetTurnCard() {
-        return !this.native() && this.turnCard() !== null && this.clusterOn() !== false;
+        return this.turnCard() !== null && this.clusterOn() !== false;
     }
 
     setTurnCard(mode) {
@@ -1047,7 +890,7 @@ class WazeClusterControl extends EventEmitter {
     /* While patchd's hooks run in carplay. */
     canSetCarplayView() {
         const v = this.carplayView();
-        return !this.native() && !!v && v.supported === true;
+        return !!v && v.supported === true;
     }
 
     /* The colours: the ones asked while patchd has not answered, else
@@ -1553,11 +1396,8 @@ class WazeClusterControl extends EventEmitter {
             if (this._askedShownOn && this._askedShownOn === shownOnOf(msg)) {
                 this._askedShownOn = null;
             }
-            if (this._askedHud != null && msg.hud_width_pct === this._askedHud) {
-                this._clearAskedHud();
-            }
-            if (this._askedPos && msg.hud_x === this._askedPos[0] && msg.hud_y === this._askedPos[1]) {
-                this._askedPos = null;
+            if (this._speedAsked && this._speedAsked === this._reportedSpeedMode()) {
+                this._speedAsked = null;
             }
             this._applyStored();
             this._storedShown();
@@ -1579,7 +1419,7 @@ class WazeClusterControl extends EventEmitter {
             this._noteAaAsked(msg);
             this._wake();
             this.emit('change');
-        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown)-reply$/.test(msg.ev)) {
+        } else if (msg.ev === 'cluster-reply') {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
             }
@@ -1632,5 +1472,5 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, RESTART_FAILED, SHOWN_ON, SHOWN_ON_ID8, HUD_SIZE_STEPS, MAP_COLOURS, TURN_CARD_MODES, renderCommands
+    SIZE, RESTART_FAILED, SHOWN_ON, SPEED_MODES, MAP_COLOURS, TURN_CARD_MODES, renderCommands
 };

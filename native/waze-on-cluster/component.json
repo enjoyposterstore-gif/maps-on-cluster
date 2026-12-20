@@ -1,18 +1,17 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.18.3",
+  "version": "0.19.0",
   "license": "GPL-3.0-or-later",
-  "title": "Maps on cluster",
-  "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
+  "title": "Maps on cluster G20",
+  "description": "Runs the cluster map in the background, with the speed limit sign and the car's picture. It is installed with the Maps on cluster app, which you use to control it.",
   "requires": {
     "mgu-deploy": "0.8.35",
     "cluster-render": "0.9.2"
   },
   "uninstallable": true,
   "mguHmi": [
-    "ID7",
-    "ID8"
+    "ID7"
   ],
   "activate": [
     "node",
@@ -57,6 +56,11 @@
     {
       "path": "waze-on-cluster.conf",
       "from": "waze-on-cluster.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "car.pam",
+      "from": "pictures/car.pam",
       "mode": "0644"
     },
     {

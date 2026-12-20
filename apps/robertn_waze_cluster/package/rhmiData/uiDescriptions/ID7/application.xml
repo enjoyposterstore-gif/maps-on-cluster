@@ -61,50 +61,20 @@
                 <property id="2" value="0"/>
                 <property id="3" value="0"/>
             </component>
+            <component id="42" type="valueList" widget="LT_ValueList_Regular">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+                <property id="4" value="70"/>
+            </component>
+            <component id="43" type="label" widget="LT_Label_2Row_1TextDyn">
+                <property id="2" value="1"/>
+                <property id="3" value="0"/>
+            </component>
+            <component id="44" type="checkBox" widget="LT_CheckBox_3Row_1TextDyn">
+                <property id="2" value="1"/>
+                <property id="3" value="3"/>
+            </component>
             <component id="39" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="71" type="separator">
-                <property id="2" value="1"/>
-            </component>
-            <component id="93" type="label" widget="LT_Label_Header_1Row">
-                <property id="2" value="1"/>
-                <property id="3" value="0"/>
-            </component>
-            <component id="50" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="0"/>
-            </component>
-            <component id="61" type="checkBox" widget="LT_CheckBox_3Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="52" type="slider" widget="LT_Slider_LeftJustified_Fill_Steps">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="55" type="label" widget="LT_Label_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="0"/>
-            </component>
-            <component id="56" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="57" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="58" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="59" type="button" widget="LT_Button_2Row_1TextDyn">
-                <property id="2" value="1"/>
-                <property id="3" value="3"/>
-            </component>
-            <component id="60" type="button" widget="LT_Button_2Row_1TextDyn">
                 <property id="2" value="1"/>
                 <property id="3" value="3"/>
             </component>

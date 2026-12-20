@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draw the app's native preview resources. Requires Pillow with libimagequant."""
+"""Draw the app's native preview resources. Requires Pillow with libimagequant,
+or the imagequant package beside it.
+
+  python3 tools/make_previews.py [name ...]    all of them, or these
+"""
+import sys
 from math import cos, radians, sin
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, features
 
 OUT = Path(__file__).resolve().parents[1] / 'package/rhmiData/variantGroups/Common/images'
 # The HMI overlays the description on the bottom 220 pixels of a 957 × 639 pane.
@@ -58,9 +63,32 @@ def cluster(y, width=568, enabled=True):
         route(478, y, int(width*.35), int(height*.76))
 
 
-def hud(y=210, w=494, h=236):
-    a, b = w/2, w*.36
-    line(478-a, y+h/2, 478-b, y-h/2, 478+b, y-h/2, 478+a, y+h/2, 478-a, y+h/2, width=8)
+def sign(x, y, h=150):
+    """A US speed limit sign reading 65, h high."""
+    w, k = h*.8, h/150
+    rect(x-w/2, y-h/2, w, h, 12*k, '#14151a', WHITE, 4)
+    rect(x-w/2-5*k, y-h/2-5*k, w+10*k, h+10*k, 16*k, WHITE, None, max(3, round(5*k)))
+    for i, half in enumerate((33, 25)):
+        line(x-half*k, y+(i*19-53)*k, x+half*k, y+(i*19-53)*k, colour='#14151a', width=max(3, round(9*k)))
+    stroke = max(4, round(12*k))
+    r, left, right, base = 17*k, x-24*k, x+25*k, y+58*k
+    draw.ellipse(box(left-r, base-2*r, 2*r, 2*r), None, '#14151a', stroke*S)
+    draw.arc(box(left-r, base-3.9*r, 2.5*r, 5.2*r), 172, 285, '#14151a', stroke*S)
+    draw.arc(box(right-r-2*k, base-2.15*r, 2.1*r, 2.15*r), -105, 140, '#14151a', stroke*S)
+    line(right+14*k, base-3.65*r, right-11*k, base-3.65*r, right-13*k, base-1.75*r, colour='#14151a', width=stroke)
+
+
+def saloon(x, y, w=150):
+    """A car from behind, w wide."""
+    k = w/150
+    draw.polygon([(round((x+a*k)*S), round((y+b*k)*S)) for a, b in
+                  ((-44, -50), (44, -50), (60, -12), (-60, -12))], PANEL, WHITE, width=5*S)
+    for side in (-1, 1):
+        rect(x+side*57*k-13*k, y+32*k, 26*k, 26*k, 6*k, WHITE, WHITE, 3)
+    rect(x-75*k, y-14*k, 150*k, 58*k, 17*k, WHITE, PANEL, 5)
+    for side in (-1, 1):
+        line(x+side*63*k, y+6*k, x+side*36*k, y+10*k, colour=RED, width=max(5, round(9*k)))
+    line(x-20*k, y+27*k, x+20*k, y+27*k, colour=DIM, width=4)
 
 
 def arrow(x, y, dx, dy):
@@ -83,33 +111,27 @@ def card(x, y, compact=False, colour=RED):
 def draw_preview(name):
     if name == 'cluster':
         cluster(210)
-    elif name == 'both':
-        hud(109, 330, 126)
-        car(478, 109, 74)
-        cluster(284, 450)
+    elif name == 'car':
+        cluster(210, enabled=False)
+        saloon(478, 212, 148)
+    elif name == 'speed':
+        route(400, 210, 386, 314)
+        sign(640, 210, 190)
+    elif name == 'speed-screen':
+        rect(150, 98, 350, 224, 16, WHITE, PANEL, 7)
+        route(264, 210, 190, 178)
+        sign(425, 210, 96)
+        arrow(531, 210, 76, 0)
+        sign(722, 210, 190)
+    elif name == 'speed-phone':
+        rect(250, 71, 142, 278, 18, WHITE, PANEL, 7)
+        line(298, 96, 344, 96, colour=DIM)
+        car(321, 209, 68)
+        arrow(431, 210, 90, 0)
+        sign(650, 210, 190)
     elif name == 'off':
         cluster(210, enabled=False)
         line(311, 358, 645, 62, colour=RED, width=12)
-    elif name == 'hud' or name.startswith('hud-'):
-        hud()
-        if name == 'hud-centre':
-            circle(478, 210, 67, RED, width=7)
-            circle(478, 210, 11, WHITE, WHITE)
-        elif name == 'hud-size':
-            for dx in (-150, 150):
-                arrow(478, 210, dx, 0)
-        elif name == 'hud-keep':
-            rect(504, 187, 132, 86, 8, DIM)
-            for y in (209, 229, 249):
-                line(525, y, 614, y, colour=DIM, width=4)
-            route(446, 202, 205, 154)
-        elif name == 'hud':
-            route(478, 210, 248, 166)
-        else:
-            dx, dy = {'left': (-126, 0), 'right': (126, 0), 'up': (0, -90), 'down': (0, 90)}[name[4:]]
-            x, y = 478-dx*.65, 210-dy*.48
-            car(x, y, 65)
-            arrow(x+dx*.38, y+dy*.5, dx, dy)
     elif name == 'profile':
         circle(422, 149, 56, width=8)
         draw.arc(box(309, 239, 226, 190), 185, 355, WHITE, 8*S)
@@ -175,10 +197,21 @@ def draw_preview(name):
         line(416, 50, 479, 88, 416, 126, colour=RED, width=11)
 
 
+def shrink(picture):
+    """Its 192-colour palette, by libimagequant."""
+    if features.check('libimagequant'):
+        return picture.quantize(192, method=Image.Quantize.LIBIMAGEQUANT)
+    import imagequant
+    return imagequant.quantize_pil_image(picture, max_colors=192)
+
+
+NAMES = ('cluster off profile turn-box card-off card-bottom card-top card-carplay example logs '
+         'phone-patch phone-unpatch day night auto same-view zoom phone-card restart '
+         'speed speed-screen speed-phone car').split()
+
 # Supersample the strokes. A small palette keeps the shipped PNGs compact.
-for name in ('both cluster hud off profile turn-box card-off card-bottom card-top card-carplay example logs '
-             'hud-keep hud-size hud-left hud-right hud-up hud-down hud-centre phone-patch phone-unpatch '
-             'day night auto same-view zoom phone-card restart').split():
+for name in sys.argv[1:] or NAMES:
+    assert name in NAMES, name
     layer = Image.new('RGBA', (W*S, H*S))
     draw = ImageDraw.Draw(layer)
     draw_preview(name)
@@ -188,4 +221,4 @@ for name in ('both cluster hud off profile turn-box card-off card-bottom card-to
     canvas = Image.new('RGBA', (W, 639))
     canvas.alpha_composite(glow)
     canvas.alpha_composite(icon)
-    canvas.quantize(192, method=Image.Quantize.LIBIMAGEQUANT).save(OUT / f'preview-{name}.png', optimize=True)
+    shrink(canvas).save(OUT / f'preview-{name}.png', optimize=True)

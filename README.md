@@ -1,42 +1,37 @@
-# idrive-apps
+# Maps on cluster G20
 
-Apps for the iDrive 7 and iDrive 8 head units of a BMW, installed from the
+A fork of [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps)
+by Robert Nisipeanu, changed on 19 December 2026 for a BMW 3 Series (G20)
+with iDrive 7 and no head-up display. Installed from the
 [mgu Store](https://github.com/robertnisipeanu/mgu-store).
+
+What is different from the original:
+
+- **A speed limit sign** over the cluster map, read from the map on the
+  centre screen or drawn by Apple Maps, with a setting for each.
+- **Your car's picture** in the middle of the cluster while no phone map is
+  there.
+- **No map on the head-up display**, and no iDrive 8.
+- **Cluster renderer** is the original's 0.10.0, unchanged.
+
+Not affiliated with or endorsed by BMW AG, Apple, Google or Waze. It patches
+programs in the head unit's memory. Use it at your own risk.
 
 ## Maps on cluster
 
 Shows your phone's navigation map on the instrument cluster: CarPlay (Waze,
-Apple Maps or Google Maps) or Android Auto (Google Maps). It can also show it
-on the head-up display (experimental).
+Apple Maps or Google Maps) or Android Auto (Google Maps).
 
 ![The map on the cluster](docs/hud/cluster-map.jpg)
 
-**Install:** in the Store, install **Maps on cluster** from the
-`robertnisipeanu/idrive-apps` source (add the source if your Store doesn't
-list it). Restart the head unit when the Store asks, and
-in the car's settings set **Instrument cluster > Central display area** to
-**Map view**. On a
-supported car the map turns on by itself; you don't need to press anything
-in the app.
+**Install:** remove the original **Maps on cluster** app and tool in the
+Store first, then add this repository as a source (GitHub, Releases) and
+install **Maps on cluster G20**. Restart the head unit when the Store asks,
+and in the car's settings set **Instrument cluster > Central display area**
+to **Map view**.
 
 Settings, what to do if the map doesn't show, and how to send logs:
 [Maps on cluster](apps/robertn_waze_cluster/README.md).
-
-### On the head-up display
-
-Choose **HUD (experimental)** or **Cluster and HUD (experimental)** in the
-app's **Show on**. You can set the map's size and position on the HUD. At
-night the map's background is black, so only the roads, route and labels
-show. Photos from a 2021 X5 xDrive45e (G05); street names blurred.
-
-![The HUD map while driving](docs/hud/hud-on-the-road.jpg)
-
-*The HUD map while driving. (The panel at the bottom right, battery power
-and temperatures, is a separate app.)*
-
-| Waze's grey-blue night background on the HUD | The background made black, which the HUD shows as nothing |
-|---|---|
-| ![Before](docs/hud/hud-before-black-background.jpg) | ![After](docs/hud/hud-night.jpg) |
 
 ## For developers
 

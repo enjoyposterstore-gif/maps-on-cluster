@@ -715,6 +715,32 @@ reads the cluster display from carplay.conf ("carplay.conf" below). On carplay 2
 whether Edit 6 is found; neither of its sites is on that build's `stock`
 list.
 
+### The speed limit sign
+
+Apple's cluster pages take `showSpeedLimit=yes|no` beside `showETA` and
+`showCompass`; carplay 23.12.3 sends it as `no` (`SHOW_UI_OPTIONS` above).
+With the patch in memory, `wocpatch.c` can ask for a page that has it. The
+render writes what it wants into `page` in the keyframe folder
+(`/run/waze-on-cluster/keyframe/page`, one line `page <sign> <card>`, each 0
+or 1), and then selects the wide area (`woc/phone`), whose page is then one
+of:
+
+| sign | card | ShowUI's URL |
+|---|---|---|
+| 0 | 1 | `maps:/car/instrumentcluster?showETA=yes` (**From map app**) |
+| 1 | 1 | `maps:/car/instrumentcluster?showETA=yes&showSpeedLimit=yes` |
+| 1 | 0 | `maps:/car/instrumentcluster/map?showETA=no&showSpeedLimit=yes` |
+
+Without the file the page is the first, as before. A change of the line
+while the wide area is shown sends ShowUI again with the new page, without
+a reconnect. Where Cinemo's ShowUI fails for a page with the sign, the sign
+is not asked for again until carplay next starts, and the page without it
+is sent.
+
+Not verified in a car: which iOS versions draw the sign, and whether
+`/map` takes the parameters. The render looks for the sign in the picture
+it decodes and says `speed_source: phone` only once it is there.
+
 ## Edit 7 — maximum frame rate
 
 CarPlay describes each display to the phone with the most frames a second

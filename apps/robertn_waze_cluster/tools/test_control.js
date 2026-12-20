@@ -35,11 +35,11 @@
  * or is refused. The capture's texts. The turn box switch: hidden by default, each toggle one guide command to the
  * render and the state as the render reports it, nothing known or sent
  * while closed or with a render that has no switch, nothing sent while the
- * cluster renderer holds the box shown. Where the map shows (the cluster,
- * the HUD, both or Off, from the cluster and from both, the HUD's size and
- * place refused while Off) and the HUD's size slider, place, Keep HUD map
- * over BMW's pop-ups and guard; an asked HUD size the render does not show goes after a moment,
- * on a failed save and on a render reconnect. CarPlay Wi-Fi: the band patchd reports, 5 GHz or 2.4 GHz, the
+ * cluster renderer holds the box shown. Where the map shows: the cluster or
+ * Off. The speed limit sign: each way sent to the render and shown as it
+ * says, the limit and where it comes from, greyed while the map is off and
+ * for a render without it. The car's picture: flipped at the render, its
+ * failure, greyed alike. CarPlay Wi-Fi: the band patchd reports, 5 GHz or 2.4 GHz, the
  * line under it on 2.4 GHz only, nothing while the band is unknown, from a
  * patchd before it, or with patchd gone. Cluster map colours: none from a
  * patchd without them and while patchd's hooks in carplay are off or not
@@ -55,7 +55,7 @@
  */
 const assert = require('assert');
 const fs = require('fs');
-const { WazeClusterControl, SIZE, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
+const { WazeClusterControl, SIZE, SPEED_MODES } = require('../src/waze_cluster_control.js');
 const { LogsControl } = require('../src/logs_control.js');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 
@@ -198,7 +198,7 @@ test('the map follows the stream; the app sends the render nothing for it', asyn
     c.close();
 });
 
-test('BMW\'s own route: both maps hidden while it guides, back after; nothing sent, Show on kept', async (render, patch) => {
+test('BMW\'s own route: the map hidden while it guides, back after; nothing sent, Show on kept', async (render, patch) => {
     const c = control();
     c.open();
     await until('connected', () => c.connectedRender() && c.connectedPatch());
@@ -206,25 +206,15 @@ test('BMW\'s own route: both maps hidden while it guides, back after; nothing se
     patch.safe = null;
     patch.announce('patched', 'high', null);
     render.stream(true);
-    c.showOn('both');
-    await until('both', () => render.cluster === 1 && render.hud === 1 && c.renderStatus.hud === 1 &&
-        /^Cluster map: Showing/.test(c.mapText()) && c.hudText() === 'HUD map: Showing');
-    render.received.length = 0;
+    await until('the cluster', () => /^Cluster map: Showing/.test(c.mapText()));
     render.bmwRoute = true;
     render.stream(true);
-    await until('hidden', () => c.mapText() === 'Cluster map: Hidden while BMW navigation guides' &&
-        c.hudText() === 'HUD map: Hidden while BMW navigation guides');
-    assert.strictEqual(c.shownOn(), 'both', 'Show on as chosen');
+    await until('hidden', () => c.mapText() === 'Cluster map: Hidden while BMW navigation guides');
+    assert.strictEqual(c.shownOn(), 'cluster', 'Show on as chosen');
     render.bmwRoute = false;
     render.stream(true);
-    await until('back', () => /^Cluster map: Showing/.test(c.mapText()) && c.hudText() === 'HUD map: Showing');
-    c.showOn('cluster');
-    await until('the cluster', () => render.hud === 0 && c.hudText() === 'HUD map: Off');
-    render.bmwRoute = true;
-    render.stream(true);
-    await until('the cluster hidden, the HUD off', () => c.mapText() === 'Cluster map: Hidden while BMW navigation guides' &&
-        c.hudText() === 'HUD map: Off');
-    assert(!render.received.some((m) => m.cmd === 'guide'), 'nothing about the turn box sent');
+    await until('back', () => /^Cluster map: Showing/.test(c.mapText()));
+    assert.deepStrictEqual(render.received, [], 'nothing sent');
     c.close();
 });
 
@@ -396,7 +386,7 @@ test('the turn card checkbox: the asked card until its change ends; the one on d
     c.close();
 });
 
-test('where the map shows: the cluster by default; the HUD and both through the render, patchd saves each change; Off for neither', async (render, patch) => {
+test('where the map shows: the cluster by default; Off through the render, patchd saves each change', async (render, patch) => {
     const c = control();
     c.open();
     await until('connected', () => c.connectedRender() && c.connectedPatch());
@@ -404,191 +394,120 @@ test('where the map shows: the cluster by default; the HUD and both through the 
     patch.safe = null;
     patch.announce('patched', 'high', null);
     render.stream(true);
-    await until('the cluster', () => c.shownOn() === 'cluster' && /^Cluster map: Showing/.test(c.mapText()) && c.hudText() === 'HUD map: Off');
-    assert(c.canChooseShownOn() && !c.canChangeHudSize() && !c.canCentreHud(), 'only the choice while the HUD is off');
-    c.setHudSizeStep(6);
-    c.moveHud('left');
-    c.showOn('cluster');
-    c.showOn('neither');
-    assert.deepStrictEqual(render.received, [], 'nothing sent: the HUD off, the choice as it is, no such choice');
-    c.showOn('hud');
-    assert.deepStrictEqual([c.shownOn(), c.clusterOn(), c.hudOn()], ['hud', false, true], 'chosen at once, before the render answers');
-    await until('the HUD alone', () => render.hud === 1 && render.cluster === 0 && c.renderStatus.hud === 1 &&
-        c.hudText() === 'HUD map: Showing' && c.mapText() === 'Cluster map: Off');
-    assert.deepStrictEqual(render.received, [{ cmd: 'hud', on: '1' }, { cmd: 'cluster', on: '0' }], 'the HUD on before the cluster off');
-    assert(c.canChangeHudSize(), 'the size and place while on');
-    c.showOn('both');
-    await until('both', () => render.cluster === 1 && c.shownOn() === 'both' && /^Cluster map: Showing/.test(c.mapText()));
-    c.showOn('cluster');
-    await until('the cluster again', () => render.hud === 0 && c.shownOn() === 'cluster' && c.hudText() === 'HUD map: Off');
-    assert.deepStrictEqual(render.received.slice(2), [{ cmd: 'cluster', on: '1' }, { cmd: 'hud', on: '0' }], 'only what changes');
-    await until('each saved', () => patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)).length === 4);
-    assert.deepStrictEqual(patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)),
-        [{ cmd: 'hud', on: 1 }, { cmd: 'cluster', on: 0 }, { cmd: 'cluster', on: 1 }, { cmd: 'hud', on: 0 }]);
-    /* Off: the cluster off, the HUD stays off, nothing else sent; the stock map back */
-    render.received.length = 0;
-    patch.received.length = 0;
+    await until('the cluster', () => c.shownOn() === 'cluster' && /^Cluster map: Showing/.test(c.mapText()));
+    assert(c.canChooseShownOn());
+    ['cluster', 'hud', 'both', 'neither'].forEach((choice) => c.showOn(choice));
+    assert.deepStrictEqual(render.received, [], 'nothing sent: the choice as it is, no such choice');
     c.showOn('off');
-    assert.deepStrictEqual([c.shownOn(), c.clusterOn(), c.hudOn()], ['off', false, false], 'Off at once, before the render answers');
-    await until('off', () => render.cluster === 0 && render.hud === 0 && c.renderStatus.cluster === 0 && c.mapText() === 'Cluster map: Off');
-    assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }], 'only the cluster off');
-    await until('off saved', () => patch.received.some((m) => m.cmd === 'cluster'));
-    assert.deepStrictEqual(patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)), [{ cmd: 'cluster', on: 0 }]);
-    assert(c.hudText() === 'HUD map: Off' && c.canChooseShownOn() && !c.canChangeHudSize() && !c.canCentreHud(), 'Off: the choice, not the HUD\'s size and place');
+    assert.deepStrictEqual([c.shownOn(), c.clusterOn()], ['off', false], 'Off at once, before the render answers');
+    await until('off', () => render.cluster === 0 && c.renderStatus.cluster === 0 && c.mapText() === 'Cluster map: Off');
+    await until('off saved', () => patch.map.cluster === 0);
     c.showOn('off');
-    c.setHudSizeStep(6);
-    c.moveHud('left');
-    await sleep(50);
-    assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }], 'Off again, the HUD\'s size and place: nothing sent');
-    /* both, then Off from both: each display off, both saved */
-    c.showOn('both');
-    await until('both from off', () => render.cluster === 1 && render.hud === 1 && c.shownOn() === 'both' && c.renderStatus.hud === 1);
-    render.received.length = 0;
-    patch.received.length = 0;
-    c.showOn('off');
-    await until('off from both', () => render.cluster === 0 && render.hud === 0 && c.renderStatus.cluster === 0 && c.renderStatus.hud === 0 &&
-        c.shownOn() === 'off' && c.mapText() === 'Cluster map: Off' && c.hudText() === 'HUD map: Off');
-    assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }, { cmd: 'hud', on: '0' }], 'both off');
-    await until('both saved', () => patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)).length === 2);
-    assert.deepStrictEqual(patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)), [{ cmd: 'cluster', on: 0 }, { cmd: 'hud', on: 0 }]);
     c.showOn('cluster');
-    await until('the cluster from off', () => render.cluster === 1 && render.hud === 0 && c.shownOn() === 'cluster' &&
-        /^Cluster map: Showing/.test(c.mapText()));
-    /* a render on neither from its own configuration reads as Off, a choice still to make */
+    await until('the cluster from off', () => render.cluster === 1 && c.shownOn() === 'cluster' && /^Cluster map: Showing/.test(c.mapText()));
+    await until('saved', () => patch.map.cluster === 1);
+    assert.deepStrictEqual(render.received, [{ cmd: 'cluster', on: '0' }, { cmd: 'cluster', on: '1' }], 'one command a change');
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'cluster'), [{ cmd: 'cluster', on: 0 }, { cmd: 'cluster', on: 1 }]);
+    /* a render off from its own configuration reads as Off, a choice still to make */
     render.cluster = 0; patch.map.cluster = 0;
     render.announce(render.state, render.reason);
-    await until('neither', () => c.shownOn() === 'off' && c.canChooseShownOn());
+    await until('off by itself', () => c.shownOn() === 'off' && c.canChooseShownOn());
     c.close();
     assert(!c.canChooseShownOn(), 'no choice while the render is not connected');
-    assert.deepStrictEqual([c.shownOn(), c.hudText()], [null, 'HUD map: Unavailable']);
+    assert.strictEqual(c.shownOn(), null);
 });
 
-test('the HUD disabled by the cluster renderer: Disabled after errors, the size and place greyed, the choice kept', async (render, patch) => {
-    render.hud = 1; patch.map.hud = 1;
-    render.hudState = 'disabled';
+test('the speed limit sign: Automatic as shipped; each way goes to the render, shown at once and then as it says; patchd told nothing', async (render, patch) => {
     const c = control();
+    assert.deepStrictEqual([c.speedMode(), c.canSetSpeedMode(), c.speedText()], [null, false, 'Speed limit: Unavailable'], 'nothing known while closed');
     c.open();
-    await until('connected', () => c.connectedRender() && c.renderStatus);
-    render.stream(true);
-    await until('disabled', () => c.hudText() === 'HUD map: Disabled after errors');
-    assert(c.shownOn() === 'both' && c.canChooseShownOn() && !c.canChangeHudSize() && !c.canCentreHud());
-    c.setHudSizeStep(6);
-    assert(!render.received.some((m) => m.cmd === 'hud'), 'no size sent while disabled');
-    c.showOn('cluster');
-    await until('the cluster', () => render.hud === 0 && c.shownOn() === 'cluster');
-    c.showOn('both');
-    await until('both again', () => render.received.filter((m) => m.cmd === 'hud').length === 2 && render.hud === 1);
-    await until('still disabled', () => c.hudText() === 'HUD map: Disabled after errors');
-    c.close();
-});
-
-test('the HUD map size as a slider: 5 % steps from 30 to 85 %, Standard at the step below its ~57 %', async (render, patch) => {
-    render.hud = 1; patch.map.hud = 1;
-    const c = control();
-    c.open();
-    await until('connected', () => c.connectedRender() && c.connectedPatch());
-    render.stream(true);
-    await until('on', () => c.renderStatus && c.canChangeHudSize());
-    assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: Standard', 5], 'Standard at 55 %');
-    c.setHudSizeStep(6);
-    assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: 60 %', 6], 'shown at once');
-    await until('60 %', () => render.hudWidth === 60 && c.renderStatus.hud_width_pct === 60);
-    c.setHudSizeStep(HUD_SIZE_STEPS);
-    await until('85 %', () => c.renderStatus.hud_width_pct === 85 && c.hudSizeStep() === HUD_SIZE_STEPS);
-    c.setHudSizeStep(0);
-    await until('30 %', () => c.renderStatus.hud_width_pct === 30 && c.hudSizeText() === 'Size: 30 %');
-    const sent = render.received.length;
-    [-1, HUD_SIZE_STEPS + 1, 2.5, '3', 0].forEach((step) => c.setHudSizeStep(step));
-    assert.strictEqual(render.received.length, sent, 'nothing sent past either end, between steps or for the same step');
-    await until('each one saved', () => patch.received.filter((m) => m.cmd === 'hud-size').map((m) => m.hud_width_pct).join() === '60,85,30');
-    c.close();
-    assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: —', null], 'nothing known while closed');
-});
-
-test('the HUD map over BMW\'s pop-ups: gives way by default; a flip goes to the render and patchd, the render\'s status shows it; ' +
-    'greyed while the HUD is off and for a render without it', async (render, patch) => {
-    const c = control();
-    c.open();
-    await until('connected', () => c.connectedRender() && c.connectedPatch());
-    render.stream(true);
-    await until('the HUD off', () => c.renderStatus && c.hudOn() === false);
-    assert.deepStrictEqual([c.hudKeepShown(), c.canKeepHud()], [false, false], 'giving way, greyed while the HUD is off');
-    c.toggleHudKeep();
-    render.hud = 1; patch.map.hud = 1;
+    await until('connected', () => c.connectedPatch() && c.speedMode() === 'auto');
+    assert(c.canSetSpeedMode());
+    c.setSpeedMode('auto');
+    c.setSpeedMode('both');
+    assert.deepStrictEqual(render.received, [], 'the one it has, no such way: nothing sent');
+    for (const mode of ['phone', 'screen', 'off', 'auto']) {
+        assert(SPEED_MODES.includes(mode));
+        c.setSpeedMode(mode);
+        assert.strictEqual(c.speedMode(), mode, 'at once, before the render answers');
+        await until(mode, () => c.renderStatus.speed_limit === mode && c._speedAsked === null);
+    }
+    assert.deepStrictEqual(render.received, ['phone', 'screen', 'off', 'auto'].map((mode) => ({ cmd: 'speed', mode })));
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd !== 'status'), [], 'the render keeps it');
+    /* changed elsewhere: the render's */
+    render.speedLimit = 'screen';
     render.announce(render.state, render.reason);
-    await until('on', () => c.canKeepHud());
-    assert.strictEqual(render.received.filter((m) => m.hud_keep_shown !== undefined).length, 0, 'nothing sent while greyed');
-    c.toggleHudKeep();
-    await until('kept shown', () => c.hudKeepShown() === true && render.hudKeep === 1);
-    await until('saved', () => patch.map.hud_keep_shown === 1);
-    c.toggleHudKeep();
-    await until('gives way again', () => c.hudKeepShown() === false && patch.map.hud_keep_shown === 0);
-    assert.deepStrictEqual(render.received.filter((m) => m.hud_keep_shown !== undefined), [{ cmd: 'hud', hud_keep_shown: '1' }, { cmd: 'hud', hud_keep_shown: '0' }]);
-    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'hud-keep-shown'), [{ cmd: 'hud-keep-shown', on: 1 }, { cmd: 'hud-keep-shown', on: 0 }]);
-    render.hudKeep = null;
-    render.announce(render.state, render.reason);
-    await until('a render without it', () => c.hudKeepShown() === null && !c.canKeepHud());
+    await until('the render\'s', () => c.speedMode() === 'screen');
     c.close();
 });
 
-test('an asked HUD size the render does not show: the render\'s own after a moment, at once on a render reconnect; ' +
-    'the same step taken again', async (render, patch) => {
-    render.hud = 1; patch.map.hud = 1;
-    render.hudWidth = 50; patch.map.hud_width_pct = 50;
+test('the speed limit and whose sign it is on; none found, no map and off said so', async (render) => {
     const c = control();
     c.open();
-    await until('on', () => c.renderStatus && c.canChangeHudSize() && c.hudSizeText() === 'Size: 50 %');
-    /* a render that takes no size */
+    await until('no map yet', () => c.speedText() === 'Speed limit: Waiting for the map');
+    render.sign('none');
+    await until('none', () => c.speedText() === 'Speed limit: No sign found');
+    render.sign('screen', 65);
+    await until('off the centre screen', () => c.speedText() === 'Speed limit: 65 mph, read from the centre screen');
+    render.sign('phone', 35);
+    await until('the phone\'s', () => c.speedText() === 'Speed limit: 35 mph, drawn by the phone');
+    c.setSpeedMode('off');
+    await until('off', () => c.speedText() === 'Speed limit: Off');
+    c.close();
+});
+
+test('the speed limit sign: an asked way the render never took is dropped once it reconnects', async (render) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.speedMode() === 'auto');
     const take = render._onCommand.bind(render);
-    render._onCommand = (msg) => (msg.cmd === 'hud' && msg.hud_width_pct !== undefined ? render.received.push(msg) : take(msg));
-    const asked = () => render.received.filter((m) => m.cmd === 'hud' && m.hud_width_pct !== undefined).length;
-    c.setHudSizeStep(6);
-    assert.strictEqual(c.hudSizeText(), 'Size: 60 %', 'shown at once');
-    await until('the render\'s own again', () => c.hudSizeText() === 'Size: 50 %');
-    c.setHudSizeStep(6);
-    assert.strictEqual(c.hudSizeText(), 'Size: 60 %');
-    await until('the same step taken again', () => asked() === 2);
-    let t0 = Date.now();
+    render._onCommand = (msg) => (msg.cmd === 'speed' ? render.received.push(msg) : take(msg));
+    c.setSpeedMode('phone');
+    assert.strictEqual(c.speedMode(), 'phone');
     render.dropClients();
-    await until('the render reconnecting: nothing asked kept', () => c.hudSizeText() === 'Size: —');
-    assert(Date.now() - t0 < 250, 'at once, not after the wait');
-    await until('the render\'s own after it reconnects', () => c.hudSizeText() === 'Size: 50 %');
-    c.setHudSizeStep(6);
-    await until('taken again after the reconnect', () => asked() === 3);
+    await until('gone', () => c.speedMode() === null);
+    await until('the render\'s own', () => c.speedMode() === 'auto');
     c.close();
-    assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: —', null], 'nothing asked kept while closed');
 });
 
-test('the HUD map position: 10 px a press each way, Centre back; the render moves it and patchd saves it', async (render, patch) => {
-    render.hud = 1; patch.map.hud = 1;
+test('the car\'s picture: on as shipped, flipped at the render, which keeps it; a picture it cannot read', async (render, patch) => {
+    const c = control();
+    assert.deepStrictEqual([c.carPicture(), c.canSetCarPicture()], [null, false], 'nothing known while closed');
+    c.open();
+    await until('on', () => c.connectedPatch() && c.carPicture() === true && c.canSetCarPicture());
+    c.toggleCarPicture();
+    await until('off', () => c.carPicture() === false && render.carPicture === 0);
+    c.toggleCarPicture();
+    await until('on again', () => c.carPicture() === true && render.carPicture === 1);
+    assert.deepStrictEqual(render.received, [{ cmd: 'car', on: '0' }, { cmd: 'car', on: '1' }]);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd !== 'status'), [], 'the render keeps it');
+    assert.strictEqual(c.carPictureFailed(), false);
+    render.carError = 'not a car picture';
+    render.announce(render.state, render.reason);
+    await until('cannot be read', () => c.carPictureFailed());
+    c.close();
+});
+
+test('the speed limit sign and the car\'s picture: greyed while the map is off on the cluster and for a render without them, nothing sent', async (render) => {
     const c = control();
     c.open();
-    await until('connected', () => c.connectedRender() && c.connectedPatch());
-    render.stream(true);
-    await until('on', () => c.renderStatus && c.canChangeHudSize());
-    assert.strictEqual(c.hudPositionText(), 'Position: Centre');
-    assert(!c.canCentreHud(), 'Centre greyed while centred');
-    c.moveHud('right'); c.moveHud('right'); c.moveHud('up');
-    await until('moved', () => c.renderStatus.hud_x === 20 && c.renderStatus.hud_y === -10);
-    assert.strictEqual(c.hudPositionText(), 'Position: 20 px right, 10 px up');
-    assert(c.canCentreHud());
-    c.moveHud('down'); c.moveHud('down'); c.moveHud('left');
-    await until('moved back past the centre', () => c.renderStatus.hud_x === 10 && c.renderStatus.hud_y === 10);
-    await until('saved', () => { const p = patch.received.filter((m) => m.cmd === 'hud-pos').slice(-1)[0]; return p && p.hud_x === 10 && p.hud_y === 10; });
-    c.centreHud();
-    await until('centred', () => c.renderStatus.hud_x === 0 && c.renderStatus.hud_y === 0);
-    assert.strictEqual(c.hudPositionText(), 'Position: Centre');
-    for (let i = 0; i < 50; i++) c.moveHud('left');
-    await until('held at the limit', () => c.renderStatus.hud_x === -400);
-    /* the render holds the map inside the HUD: past its edge, the place it reports */
-    render.hudMaxX = 60;
-    c.centreHud();
-    await until('centred again', () => c.renderStatus.hud_x === 0);
-    for (let i = 0; i < 9; i++) c.moveHud('right');
-    assert.strictEqual(c.hudPositionText(), 'Position: 90 px right', 'as asked at first');
-    await until('as far as it goes', () => c.hudPositionText() === 'Position: 60 px right');
-    c.moveHud('left');
-    await until('the next press moves it back at once', () => c.renderStatus.hud_x === 50);
+    await until('connected', () => c.connectedPatch() && c.canSetSpeedMode() && c.canSetCarPicture());
+    c.showOn('off');
+    await until('off', () => render.cluster === 0 && c.renderStatus.cluster === 0);
+    assert.deepStrictEqual([c.canSetSpeedMode(), c.canSetCarPicture()], [false, false]);
+    assert.deepStrictEqual([c.speedMode(), c.carPicture()], ['auto', true], 'still shown as they are');
+    render.received.length = 0;
+    c.setSpeedMode('phone');
+    c.toggleCarPicture();
+    render.cluster = 1;
+    render.speedLimit = null;
+    render.carPicture = null;
+    render.announce(render.state, render.reason);
+    await until('a render without them', () => c.clusterOn() === true && c.speedMode() === null && c.carPicture() === null);
+    c.setSpeedMode('phone');
+    c.toggleCarPicture();
+    await sleep(50);
+    assert.deepStrictEqual(render.received, []);
     c.close();
 });
 
@@ -709,62 +628,6 @@ test('a safe area other than the daemon\'s default prompts CarPlay\'s Patch butt
         assert.strictEqual(patch.safe, null);
         await until('current again', () => c.statusText() === 'Status: Patched');
     }
-    c.close();
-});
-
-test('iDrive 8: the patch current with no geometry of ours (the cluster gives it), the map shown by the cluster; a geometry other than the wanted one prompts CarPlay\'s Patch button', async (render, patch) => {
-    const c = control();
-    c.open();
-    await until('connected', () => c.connectedPatch() && c.connectedRender());
-    render.idrive8();
-    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: null, safe: null });
-    await until('current', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Shown by the cluster');
-    assert.strictEqual(c.canEnable(), false);
-    /* A geometry of ours where the build wants the cluster's (another tool's or an earlier patch). */
-    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '840x720', safe: '840x720+0+0' });
-    await until('outdated', () => c.statusText() === 'Status: Update needed' && c.canEnable());
-    c.close();
-});
-
-test('iDrive 8: the HUD map chosen beside the cluster\'s own map, sized and moved; Standard the widest step; the turn box and Keep over pop-ups unavailable', async (render, patch) => {
-    const c = control();
-    c.open();
-    await until('connected', () => c.connectedPatch() && c.connectedRender());
-    render.idrive8();
-    patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: null, safe: null });
-    await until('native, the HUD off', () => c.native() && c.shownOn() === 'cluster' && c.canChooseShownOn() &&
-        c.statusText() === 'Status: Patched');
-    assert.strictEqual(c.mapText(), 'Cluster map: Shown by the cluster');
-    assert.strictEqual(c.hudText(), 'HUD map: Off');
-    assert.strictEqual(c.canChangeHudSize(), false, 'the HUD\'s rows greyed while it is off');
-    c.showOn('both');
-    await until('the HUD on beside the cluster', () => render.hud === 1 && patch.map.hud === 1 && c.shownOn() === 'both' &&
-        c.hudText() === 'HUD map: Showing');
-    assert(!render.received.some((m) => m.cmd === 'cluster' && m.on === '0'), 'no cluster off sent');
-    assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: Standard', HUD_SIZE_STEPS], 'Standard: 85 %, the widest step');
-    assert.strictEqual(c.canChangeHudSize(), true);
-    c.setHudSizeStep(0);
-    await until('30 %', () => render.hudWidth === 30 && c.hudSizeText() === 'Size: 30 %');
-    c.moveHud('right');
-    await until('moved', () => render.hudX === 10 && c.hudPositionText() === 'Position: 10 px right');
-    assert.strictEqual(c.canKeepHud(), false, 'Keep HUD map over BMW\'s pop-ups unavailable');
-    assert.strictEqual(c.guidanceUnavailable(), true, 'Hide BMW\'s turn box unavailable');
-    c.showOn('cluster');
-    await until('the HUD off again', () => render.hud === 0 && c.shownOn() === 'cluster' && c.hudText() === 'HUD map: Off');
-    assert(!render.received.some((m) => m.cmd === 'cluster' && m.on === '0'), 'no cluster off sent');
-    /* a cluster coded for its IC box: CarPlay built in, the cluster's map shown all the same */
-    patch._broadcast({ ev: 'status', state: 'original', panel: null, mode: null, conflict: 'built in on this cluster (kombi ic_box_high: CarPlay and Android Auto stream the cluster map themselves)' });
-    await until('built in', () => c.statusText() === 'Status: Built in' && c.mapText() === 'Cluster map: Shown by the cluster');
-    assert(c.canChooseShownOn() && !c.canEnable() && !c.canSetTurnCard());
-    render.announce('native', 'Waiting for the phone');
-    await until('built in without a stream', () => c.mapText() === 'Cluster map: Waiting for the phone');
-    c.showOn('off');
-    c.showOn('hud');
-    assert.strictEqual(c.shownOn(), 'cluster');
-    patch._broadcast({ ev: 'status', state: 'original', conflict: 'not supported on this cluster (coding unreadable)' });
-    await until('unreadable coding', () => !c.canChooseShownOn() && !c.canEnable());
-    c.showOn('both');
-    assert.strictEqual(c.shownOn(), 'cluster');
     c.close();
 });
 
@@ -902,7 +765,7 @@ test('head-unit software without vsomeip 3: not supported in both sections, no P
     const NOT = 'not supported on this car (head unit: software without vsomeip 3 is not supported (no libvsomeip3.so.3))';
     render.hide = null;
     render.guideDisabled = 1;
-    render.hud = null;
+    render.cluster = null;
     const c = control();
     c.open();
     await until('connected', () => c.aa() && c.connectedRender());
@@ -916,12 +779,14 @@ test('head-unit software without vsomeip 3: not supported in both sections, no P
     c.close();
 });
 
-test('a head unit that refuses the tool: not supported in both sections, also patched or with an apply pending; no Patch, zoom or card; the map unavailable; the turn box and the HUD greyed', async (render, patch) => {
+test('a head unit that refuses the tool: not supported in both sections, also patched or with an apply pending; no Patch, zoom or card; the map unavailable; the turn box, the sign and the car\'s picture greyed', async (render, patch) => {
     const NOT = 'not supported on this car (head unit: unknown variant is not supported (no hwvariant= on the kernel command line))';
     const D = [150, 400, 10];
     render.hide = null;
     render.guideDisabled = 1;
-    render.hud = null;
+    render.speedLimit = null;
+    render.carPicture = null;
+    render.cluster = null;
     const c = control();
     c.open();
     await until('connected', () => c.aa() && c.connectedRender());
@@ -951,17 +816,14 @@ test('a head unit that refuses the tool: not supported in both sections, also pa
     await until('pending, not supported', () => c.canRestart());
     assert.deepStrictEqual([c.statusText(), c.aaStatusText()], ['Status: Not supported on this head unit', 'Status: Not supported on this head unit']);
     patch.pending = null;
-    assert.strictEqual(c.hudText(), 'HUD map: Unavailable');
-    assert.deepStrictEqual([c.canChooseShownOn(), c.canChangeHudSize(), c.canCentreHud()], [false, false, false],
-        'the choice and the HUD rows greyed');
+    assert.deepStrictEqual([c.canSetSpeedMode(), c.canSetCarPicture()], [false, false]);
+    assert.strictEqual(c.canChooseShownOn(), false, 'the choice greyed');
     c.enableMap();
     c.toggleGuidance();
-    c.showOn('hud');
-    c.setHudSizeStep(6);
-    c.moveHud('left');
+    c.showOn('off');
     await sleep(50);
     assert.strictEqual(patch.count('apply'), 0);
-    assert.strictEqual(patch.count('cluster') + patch.count('hud') + patch.count('hud-size') + patch.count('hud-pos'), 0, 'nothing saved');
+    assert.strictEqual(patch.count('cluster'), 0, 'nothing saved');
     assert.deepStrictEqual(render.received, []);
     c.close();
 });
