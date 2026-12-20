@@ -15,6 +15,14 @@ cluster (`car_picture`), in place of BMW's map; BMW's map is back while its
 own route guides.
 
 The map no longer goes on the head-up display, and iDrive 8 is refused.
+## 0.18.5
+
+Maps on cluster checks CarPlay and Android Auto compatibility faster.
+
+## 0.18.4
+
+The turn card shows arrival times in iDrive's 12-hour or 24-hour format,
+even when you change the setting during navigation.
 
 ## 0.18.3
 
