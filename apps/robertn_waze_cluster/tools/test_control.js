@@ -381,6 +381,9 @@ test('the speed limit from the map data: the way is one of the list, and its lin
     render.gps = 'no_gps';
     render.sign('none');
     await until('no position', () => c.speedText() === 'Speed limit: No GPS position from the car');
+    assert.strictEqual(c.speedText('No GPS: the car has no fix yet'), 'Speed limit: No GPS: the car has no fix yet', 'the app knows why');
+    assert.strictEqual(c.speedText(''), 'Speed limit: No GPS position from the car');
+    assert.strictEqual(c.speedNoGps(), true);
     render.gps = 'no_data';
     render.sign('none');
     await until('no map', () => c.speedText() === 'Speed limit: No speed limit map installed');
@@ -390,6 +393,8 @@ test('the speed limit from the map data: the way is one of the list, and its lin
     render.gps = 'road';
     render.sign('data', 35);
     await until('a limit', () => c.speedText() === 'Speed limit: 35 mph, from the map data');
+    assert.strictEqual(c.speedText('No GPS: the car has no fix yet'), 'Speed limit: 35 mph, from the map data', 'only where the service says it has no position');
+    assert.strictEqual(c.speedNoGps(), false);
     /* reading the screen says nothing of the position */
     c.setSpeedMode('screen');
     render.gps = 'no_gps';

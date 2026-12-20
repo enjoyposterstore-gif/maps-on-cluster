@@ -686,7 +686,7 @@ async function main() {
         await until('from the map data', () => render.speedLimit === 'map' && speed.shown() === 'Speed limit sign: From the map data');
         render.gps = 'no_gps';
         render.sign('none');
-        await until('no position', () => speedLine.text === 'Speed limit: No GPS position from the car');
+        await until('no position, and why', () => speedLine.text === 'Speed limit: No GPS: this car has no Positioning interface');
         render.gps = 'road';
         render.sign('data', 35);
         await until('its limit', () => speedLine.text === 'Speed limit: 35 mph, from the map data');

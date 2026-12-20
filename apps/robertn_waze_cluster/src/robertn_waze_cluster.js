@@ -619,7 +619,7 @@ class WazeClusterApp extends OnlineApp {
         this._setVisibleComp(TURN_CARD_HINT_NAME, cardHint !== '');
         this._writeValueList(SPEED_NAME, t('Speed limit sign'));
         this._setEnabled(SPEED_NAME, c.canSetSpeedMode());
-        this._write(SPEED_STATUS_NAME, c.speedText());
+        this._write(SPEED_STATUS_NAME, c.speedText(this._car.gpsText()));
         this._write(CAR_NAME, t('Show my car when there is no map'));
         this._setSelected(CAR_NAME, c.carPicture() === true);
         this._setEnabled(CAR_NAME, c.canSetCarPicture());
@@ -638,6 +638,9 @@ class WazeClusterApp extends OnlineApp {
         }
         if ([MAP_RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME, SPEED_NAME, CAR_NAME].includes(name) && c.clusterOn() === false) {
             return HINTS.cluster;
+        }
+        if (name === SPEED_NAME && c.speedNoGps() && this._car.gpsHintText()) {
+            return this._car.gpsHintText();
         }
         if (name === TURN_CARD_SHOW_NAME && c.turnCard() === 'off') {
             return HINTS.example;

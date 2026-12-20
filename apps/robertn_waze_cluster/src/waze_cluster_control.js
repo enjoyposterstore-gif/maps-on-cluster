@@ -664,11 +664,20 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* The limit now and whose sign it is on, to see which way works. */
-    speedText() {
-        return t('Speed limit: {0}', this._speedState());
+    /* why: the app's own word on a missing position (car_inputs' gpsText). */
+    speedText(why) {
+        return t('Speed limit: {0}', this._speedState(why));
     }
 
-    _speedState() {
+    /* The map of limits is in use and the service has no position. */
+    speedNoGps() {
+        const rs = this.renderStatus;
+        return this.render.link === 'up' && this._reportedSpeedMode() !== null &&
+            !['off', 'screen', 'phone', 'data', 'no_map'].includes(rs.speed_source) &&
+            rs.gps === 'no_gps' && ['auto', 'map'].includes(rs.speed_limit);
+    }
+
+    _speedState(why) {
         const rs = this.renderStatus;
         if (this.render.link !== 'up' || this._reportedSpeedMode() === null) {
             return t('Unavailable');
@@ -687,7 +696,7 @@ class WazeClusterControl extends EventEmitter {
         default:
             /* with the map of limits in use: why it gives none */
             if (rs.gps !== undefined && ['auto', 'map'].includes(rs.speed_limit)) {
-                if (rs.gps === 'no_gps') return t('No GPS position from the car');
+                if (rs.gps === 'no_gps') return why || t('No GPS position from the car');
                 if (rs.gps === 'no_data') return t('No speed limit map installed');
                 if (rs.speed_limit === 'map' || rs.gps === 'off_road') return t('None known for this road');
             }

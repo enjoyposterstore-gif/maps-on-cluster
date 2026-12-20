@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.0
+
+When the car gives no GPS position, the **Speed limit** line says why: the
+car has no Positioning interface, it sends nothing, it has no fix yet, the
+value is not understood, or the position stopped changing. With **Speed
+limit sign** highlighted, the preview names the car's other position
+sources, if its catalog lists any.
+
 ## 0.14.0
 
 The steering wheel button switches between the map and the video when

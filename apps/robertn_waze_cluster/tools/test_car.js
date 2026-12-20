@@ -274,7 +274,7 @@ function world(opts) {
     const c = new CarInputs({
         builders, log: { info: (m) => logs.push(m), warn: (m) => logs.push(`W ${m}`) },
         send: (m) => { if (up) sent.push(m); }, connected: () => up,
-        dataDir: path.join(dir, 'data'), stateDir: path.join(dir, 'state'), now: () => now, timers: false
+        dataDir: path.join(dir, 'data'), stateDir: path.join(dir, 'state'), now: () => now, timers: false, catalog: o.catalog || null
     });
     const at = (iface, name) => fields[iface][name];
     return {
@@ -589,6 +589,72 @@ test('the head unit\'s catalog, for the log: the interfaces that name a position
     } });
     assert.deepStrictEqual(h, { position: ['de.bmw.a.Positioning'], buttons: ['de.bmw.c.CruiseControl', 'de.bmw.d.SteeringWheelPushButton'] });
     assert.deepStrictEqual(car.catalogHints(null), { position: [], buttons: [] });
+});
+
+test('why there is no position, for the page: no interface, nothing sent, no fix yet, not understood, stopped', async () => {
+    let w = world({ without: ['de.bmw.infotainment.navigation.Positioning'] });
+    assert.strictEqual(w.c.gpsText(), 'No GPS: the car sends no position', 'before the car was asked');
+    w.c.start();
+    await settle();
+    assert.strictEqual(w.c.gpsWhy(), 'absent');
+    assert.strictEqual(w.c.gpsText(), 'No GPS: this car has no Positioning interface');
+
+    w = world();
+    delete w.fields['de.bmw.infotainment.navigation.Positioning'].currentPosition;
+    delete w.fields['de.bmw.infotainment.navigation.Positioning'].destinationPosition;
+    w.c.start();
+    await settle();
+    assert.strictEqual(w.c.gpsWhy(), 'no_field', 'a last destination is not where the car is');
+    assert.strictEqual(w.c.gpsText(), 'No GPS: Positioning has no position to read');
+
+    w = world();
+    w.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').value = undefined;
+    w.c.start();
+    await settle();
+    assert.strictEqual(w.c.gpsWhy(), 'silent');
+    assert.strictEqual(w.c.gpsText(), 'No GPS: the car sends no position');
+    w.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').set({ wgs84: { latitude: 0, longitude: 0 } });
+    assert.strictEqual(w.c.gpsWhy(), 'zero');
+    assert.strictEqual(w.c.gpsText(), 'No GPS: the car has no fix yet');
+    w.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').set({ status: 3, accuracy: { horizontal: 12 } });
+    assert.strictEqual(w.c.gpsWhy(), 'unreadable');
+    assert.strictEqual(w.c.gpsText(), 'No GPS: the position is not understood');
+    assert.strictEqual(w.logs.filter((l) => /position not understood.*"horizontal":12/.test(l)).length, 1, 'what came, once, for the log');
+    w.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').set({ status: 4 });
+    assert.strictEqual(w.logs.filter((l) => /position not understood/.test(l)).length, 1);
+    w.pos(34.05, -118.25);
+    assert.strictEqual(w.c.gpsWhy(), 'ok');
+    assert.strictEqual(w.c.gpsText(), '');
+    w.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').set({ wgs84: { latitude: 0, longitude: 0 } });
+    assert.strictEqual(w.c.gpsWhy(), 'ok', 'a fix once had is kept');
+    w.speed(50);
+    w.advance(60000);
+    assert.strictEqual(w.c.gpsWhy(), 'stale');
+    assert.strictEqual(w.c.gpsText(), 'No GPS: the position stopped changing');
+});
+
+test('the other interfaces of the car that name a position, for the page: only while Positioning gives none', async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'woc-cat-')), 'catalog.json');
+    const pair = { fields: { x: { type: { members: [{ name: 'latitude' }, { name: 'longitude' }] } } } };
+    fs.writeFileSync(file, JSON.stringify({ interfaces: {
+        'de.bmw.infotainment.navigation.Positioning': pair, 'de.bmw.a.Gnss': pair, 'de.bmw.b.MapMatching': pair,
+        'de.bmw.c.RouteInfo': pair, 'de.bmw.d.Horizon': pair, 'de.bmw.e.Radio': {}
+    } }));
+    const w = world({ catalog: file });
+    w.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').value = undefined;
+    assert.strictEqual(w.c.gpsHintText(), null);
+    w.c.start();
+    await settle();
+    w.c._scanCatalog();     /* the app: 45 s after its start */
+    await settle();
+    assert.strictEqual(w.c.gpsHintText(), 'The car sends no position here. Its other position sources: Gnss, MapMatching, RouteInfo');
+    w.pos(34.05, -118.25);
+    assert.strictEqual(w.c.gpsHintText(), null);
+    const none = world();
+    none.at('de.bmw.infotainment.navigation.Positioning', 'currentPosition').value = undefined;
+    none.c.start();
+    await settle();
+    assert.strictEqual(none.c.gpsHintText(), null, 'no catalog, nothing to name');
 });
 
 pending.reduce((p, run) => p.then(run), Promise.resolve()).then(() => {

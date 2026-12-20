@@ -195,7 +195,7 @@ follows about them describes the original.
 | `Cluster map: Error` or `Unavailable` | [Report it](#logs-and-reporting-a-problem). |
 | `Speed limit: No sign found` | Open the map on the centre screen. The sign shows only where the map app knows the limit and draws a US sign with the words SPEED LIMIT. |
 | `Speed limit: Waiting for the map` | The sign goes over the phone's map: see `Cluster map` above. |
-| `Speed limit: No GPS position from the car` | The head unit gave the app no position. [Report it](#logs-and-reporting-a-problem): the log says what the head unit offers. |
+| `Speed limit: No GPS: …` | The head unit gave the app no position; the line says why (no Positioning interface, nothing sent, no fix yet, not understood, stopped changing). Highlight **Speed limit sign**: the preview names the car's other position sources. Photograph both, or [report it](#logs-and-reporting-a-problem). |
 | `Speed limit: None known for this road` | The map data has no road within 25 m of the car that runs its way: a car park, a private road, or outside California. |
 | `Video: Play a video in YouTube on the centre screen` | Open the YouTube app on the centre screen and play a video. Its pictures come only while its player page is open. |
 | `Video: Its service isn't running` | Restart the head unit. If it stays, [report it](#logs-and-reporting-a-problem). |

@@ -288,6 +288,9 @@ class CarInputs extends EventEmitter {
         this._movingSince = 0;
         this._fix = null;               /* {lat, lon, t, from} */
         this._fixFrom = null;
+        this._pos = 'starting';         /* while no position came: why (gpsWhy) */
+        this._posSaid = false;
+        this._hints = [];               /* the catalog's other interfaces that name a position */
         this._video = false;
         this._unknownSince = null;      /* the gear not known since, while the video is wanted */
         this._refused = null;           /* {why, at} */
@@ -397,6 +400,7 @@ class CarInputs extends EventEmitter {
             .then((p) => { proxy = p; return p.init(); })
             .then(() => {
                 const names = this._wanted(iface, proxy).filter((n) => proxy[n] && typeof proxy[n].subscribe === 'function');
+                if (iface === IF_POSITION) this._posIs(names.length ? 'silent' : 'no_field');
                 const on = (name) => (v) => {
                     if (this._stopped) return;
                     try {
@@ -419,7 +423,17 @@ class CarInputs extends EventEmitter {
                             })).catch(() => {});
                     });
             })
-            .catch((e) => this._log.warn(`car: ${iface} not available: ${e && e.message}`));
+            .catch((e) => {
+                this._log.warn(`car: ${iface} not available: ${e && e.message}`);
+                if (iface === IF_POSITION) this._posIs('absent');
+            });
+    }
+
+    _posIs(why) {
+        if (this._pos !== why) {
+            this._pos = why;
+            this.emit('change');
+        }
     }
 
     _value(iface, short, name, v) {
@@ -447,6 +461,16 @@ class CarInputs extends EventEmitter {
                 const had = this.gps();
                 this._fix = { lat: f.lat, lon: f.lon, t: this._clock() };
                 if (had !== 'ok') this.emit('change');
+            } else if (!f && !this._fix && name === (this._fixFrom || name)) {
+                /* a pair of zeros: the receiver has no fix yet */
+                const p = findPair(v, 0);
+                this._posIs(p && p[0] === 0 && p[1] === 0 ? 'zero' : 'unreadable');
+                if (this._pos === 'unreadable' && !this._posSaid) {
+                    this._posSaid = true;
+                    let text;
+                    try { text = JSON.stringify(v); } catch (e) { text = String(v); }
+                    this._log.info(`car: position not understood: ${short}.${name} = ${String(text).slice(0, 400)}`);
+                }
             }
         } else {
             expand(`${short}.${name}`, v).forEach(([key, value]) => {
@@ -580,6 +604,34 @@ class CarInputs extends EventEmitter {
         return now - since <= (moving ? MOVING_MS : STAND_MS) ? 'ok' : 'stale';
     }
 
+    /* 'ok', 'stale', or why none came: 'starting', 'absent' (the car has no
+     * such interface), 'no_field', 'silent', 'zero' (no fix yet),
+     * 'unreadable'. */
+    gpsWhy() {
+        const g = this.gps();
+        return g === 'none' ? this._pos : g;
+    }
+
+    /* For the page's speed limit line; '' with a position. */
+    gpsText() {
+        switch (this.gpsWhy()) {
+        case 'ok': return '';
+        case 'stale': return t('No GPS: the position stopped changing');
+        case 'absent': return t('No GPS: this car has no Positioning interface');
+        case 'no_field': return t('No GPS: Positioning has no position to read');
+        case 'zero': return t('No GPS: the car has no fix yet');
+        case 'unreadable': return t('No GPS: the position is not understood');
+        default: return t('No GPS: the car sends no position');
+        }
+    }
+
+    /* The car's other interfaces that name a position, while this one gives
+     * none: what to read instead, to photograph. null with nothing to say. */
+    gpsHintText() {
+        if (['ok', 'stale', 'zero', 'starting'].includes(this.gpsWhy()) || !this._hints.length) return null;
+        return t('The car sends no position here. Its other position sources: {0}', this._hints.slice(0, 3).join(', '));
+    }
+
     /* Once a second. */
     tick() {
         const now = this._clock();
@@ -629,6 +681,8 @@ class CarInputs extends EventEmitter {
             try {
                 const h = catalogHints(JSON.parse(text));
                 this._log.info(`car: catalog interfaces naming a position: ${h.position.join(', ') || 'none'}`);
+                this._hints = h.position.filter((id) => id !== IF_POSITION).map((id) => id.slice(id.lastIndexOf('.') + 1));
+                if (this._hints.length) this.emit('change');
                 this._log.info(`car: catalog interfaces naming wheel or cruise buttons: ${h.buttons.join(', ') || 'none'}`);
             } catch (e) {
                 this._log.info(`car: interface catalog not read: ${e.message}`);
