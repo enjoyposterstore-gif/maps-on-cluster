@@ -125,7 +125,7 @@ SLOW_TESTS = patchd_activate.coding patch patchd_patch patchd_dlt patchd_activat
 	dlt_capture collect_logs patchd_activate.migration patchd_profile capture_host patch_report recovery aapd.head-unit aapd.recovery \
 	journal_keep patchd_activate.install recovery_boot aapd_locate rollback_conf
 QUICK_TESTS = journal_keep_native recovery_watcher locate undo patchd_profile_write inmem logs patchd_hud mutation conf patchd_view \
-	carplay_check patchd_no_aa patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
+	map_restart carplay_check patchd_no_aa patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
 	cinemo_view_locate logs_fw cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list projection x86_flow
 ROLLBACK_RUNS = $(addprefix node-rollback.,$(ROLLBACK_PART_IDS))
 NODE_RUNS = $(addprefix node-,$(SLOW_TESTS)) $(ROLLBACK_RUNS) $(addprefix node-,$(QUICK_TESTS))

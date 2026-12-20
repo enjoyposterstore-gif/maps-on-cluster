@@ -109,6 +109,11 @@
  *                                   operation. carplay-view-reply carries ok
  *                                   and carplay_view, or reason; every client
  *                                   then gets a status
+ *                  {"cmd":"map-restart"}
+ *                                   the app's "Restart the cluster map"
+ *                                   (map_restart.js): map-restart-reply to the
+ *                                   asker, ok or reason; its steps and what
+ *                                   came of it in each status's map_restart
  *                  {"cmd":"layouts"}   the cluster map layouts (layouts.js; README.md
  *                                   "Map layouts"): layouts-reply with the
  *                                   catalogue (gen, layouts), carplay's
@@ -152,7 +157,10 @@
  *                    start; state is unknown with that reason until then)
  *                    pending: apply | revert, while a written change waits for
  *                    the next head-unit start (carplay is then deferred)
- *                    busy: carplay | restart while an operation runs, else null
+ *                    busy: carplay | map | restart while an operation runs, else null
+ *                    map_restart: {state: idle | running | done, step (while
+ *                    running: map | carplay), result (done: shown | held |
+ *                    no-phone | head-unit)}; after head-unit a reboot is taken
  *                    restart: {state: idle | restarting | failed, code (when
  *                    failed: refused, stayed or error), reason, possibleAt
  *                    (while the restart limit holds: when one is taken again)}
@@ -277,7 +285,7 @@ var OP_LOCK_WAIT_MS = parseInt(process.env.WOC_OP_LOCK_WAIT_MS, 10) || 15000;
 
 var clients = [];
 var logLines = [];
-var busy = null;             /* the target an operation runs for: 'carplay' */
+var busy = null;             /* the operation that runs: 'carplay' (its patch), 'map' (mapRestart) */
 var rebooting = false;       /* a reboot was requested; ignore further requests */
 var quitting = false;        /* SIGTERM: finish the active patch operation */
 var restartFail = null;      /* the last restart that failed: {code, reason}, until the next is taken */
@@ -1246,6 +1254,7 @@ function status(extra, opts) {
         if (!cpBusy && st.recovered) msg.recovered = st.recovered;
         if (!cpBusy && st.removed) msg.removed = st.removed;
         if (extra) Object.keys(extra).forEach(function (k) { msg[k] = extra[k]; });
+        msg.map_restart = mapRestart ? mapRestart.msg() : { state: 'idle' };
         msg.wifi = wifi ? wifi.current() : null;
         msg.own_settings = ownSettings();
         ensureViewFiles();
@@ -2568,7 +2577,7 @@ function reply(sock, obj) { try { sock.write(JSON.stringify(obj) + '\n'); } catc
 
 /* Activate a deferred change with a normal head-unit restart. Guarded so a stray or
  * repeated press cannot reboot at the wrong time: only when a change is
- * actually pending, not while an operation runs, once, and at most once per
+ * actually pending or a map restart did not help (map_restart.js), not while an operation runs, once, and at most once per
  * REBOOT_SPACING_MS, recorded on disk before the command runs. A failed
  * command takes out only its own record. */
 function rebootCmd(sock) {
@@ -2576,7 +2585,7 @@ function rebootCmd(sock) {
     var deny = rebooting ? 'a restart is already in progress'
         : busy ? 'another operation is running'
         : quitting ? 'patchd is stopping'
-        : !readPending(CP) ? 'no restart is pending'
+        : !readPending(CP) && !(mapRestart && mapRestart.needsHeadUnit()) ? 'no restart is pending'
         : null;
     if (!deny) {
         recent = recentReboots(now);
@@ -2588,7 +2597,7 @@ function rebootCmd(sock) {
     try { saveFile(RESTART_FILE, (bootId() || '') + '\n'); } catch (e) { log('recording the restart for boot recovery failed: ' + e.message); }
     rebooting = true;
     restartFail = null;
-    log('restart requested: head-unit restart to activate the pending change (' + REBOOT_CMD.join(' ') + ')');
+    log('restart requested: head-unit restart ' + (readPending(CP) ? 'to activate the pending change' : 'after a map restart that did not help') + ' (' + REBOOT_CMD.join(' ') + ')');
     reply(sock, { ev: 'reboot-reply', ok: true });
     status();
     /* code: refused (NSM did not take it), stayed (NSM took it, the unit
@@ -2610,6 +2619,35 @@ function rebootCmd(sock) {
         if (refused) failed('refused', refused[1].trim());
         else if (err) failed('error', ((stderr || '') + '').trim().split('\n').pop() || err.message.split('\n')[0]);
     });
+}
+
+/* The app's "Restart the cluster map" (map_restart.js), in the daemon only.
+ * busy is 'map' while it runs, so no other operation starts meanwhile. */
+var mapRestart = null;
+function startMapRestart() {
+    var Map = require('./map_restart.js').MapRestart;
+    return new Map({
+        log: log,
+        changed: function () { status(); },
+        systemctl: function (args, ms, cb) { cp.execFile('systemctl', args, { timeout: ms }, function (err) { cb(err); }); },
+        listed: recmgrLoaded,
+        session: function () { return sessionUp('carplay'); },
+        restartCarplay: function (cb) {
+            restartBlocked(CP, function (why) {
+                if (why) { cb(new Error(why)); return; }
+                restartUnit(CP, cb);
+            });
+        },
+        stopping: function () { return quitting; },
+        ended: function () { busy = null; invalidateStatusCache(); status(); quitWhenIdle(); }
+    });
+}
+function mapRestartCmd(sock) {
+    var deny = quitting ? 'patchd is stopping' : rebooting ? 'a restart is in progress' : busy ? 'another operation is running' : null;
+    reply(sock, deny ? { ev: 'map-restart-reply', ok: false, reason: deny } : { ev: 'map-restart-reply', ok: true });
+    if (deny) return;
+    busy = 'map';
+    mapRestart.start();
 }
 
 /* Runs one user operation on carplay under the shared remount lock; busy is
@@ -2856,6 +2894,7 @@ function handle(line, sock) {
     /* The driver profile and its own settings: not operations on carplay either. */
     if (msg.cmd === 'profile' || msg.cmd === 'profile-own') { profileCmd(msg, sock); return; }
     if (msg.cmd === 'reboot') { rebootCmd(sock); return; }
+    if (msg.cmd === 'map-restart') { mapRestartCmd(sock); return; }
 
     /* A command not taken changes no state: only the asker hears why. */
     function refuse(why) { reply(sock, { ev: 'refused', cmd: msg.cmd, reason: why }); }
@@ -3096,6 +3135,7 @@ function main() {
     loadProfiles();
     carplayView = readCarplayView();
     writeViewFiles();
+    mapRestart = startMapRestart();
     try { if (fs.lstatSync(SOCK)) fs.unlinkSync(SOCK); } catch (e) {}
 
     var server = net.createServer(accept);

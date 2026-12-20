@@ -84,6 +84,11 @@
       "mode": "0644"
     },
     {
+      "path": "map_restart.js",
+      "from": "patch/map_restart.js",
+      "mode": "0644"
+    },
+    {
       "path": "safe_area.js",
       "from": "patch/safe_area.js",
       "mode": "0644"
