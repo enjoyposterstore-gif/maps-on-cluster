@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.24.0
+
+The app's own lines about the car are written into this journal as
+`app: ...` (the control command `note`). The map of speed limits is read at
+the start, so the status says `no_gps`, not `no_data`, while the car has
+sent no position.
+
 ## 0.23.0
 
 YouTube's video on the cluster is sharper: its frames are 672x296 instead of

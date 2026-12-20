@@ -52,6 +52,7 @@ const COMBO_MS = 700;       /* a second button counts as pressed together within
 const DOUBLE_MS = 600;      /* the button pressed twice within this is its double press: one press keeps its own job */
 const REFUSED_MS = 6000;    /* the page says why a press did nothing for this long */
 const GEAR_WAIT_MS = 20000; /* a wanted video waits this long for the car to say its gear */
+const NOTES_MAX = 120;      /* lines sent to the map service's journal in one run */
 const STAND_MS = 600000;    /* a standing car's last position still counts for this long */
 const MOVING_MS = 5000;     /* a moving car's, for this long */
 const MOVING_KMH = 5;
@@ -263,6 +264,31 @@ function catalogHints(db) {
     return out;
 }
 
+/* What the catalog says of one interface, short: its first keys two deep
+ * (instances, fields, events and their names) and every name in it that
+ * speaks of a position. */
+function catalogDetail(db, id) {
+    const ifs = (db && db.interfaces) || db || {};
+    const it = Array.isArray(ifs) ? ifs.find((x) => x && (x.id || x.name) === id) : ifs[id];
+    if (!it || typeof it !== 'object') return 'not read';
+    const keys = Object.keys(it).slice(0, 12).map((k) => {
+        const v = it[k];
+        if (v && typeof v === 'object') {
+            const inner = Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? x.name || x.id || '?' : String(x))) : Object.keys(v);
+            return `${k}[${inner.slice(0, 14).join(',')}${inner.length > 14 ? ',…' : ''}]`;
+        }
+        return `${k}=${String(v).slice(0, 30)}`;
+    });
+    let text = '';
+    try { text = JSON.stringify(it).slice(0, 400000); } catch (e) { /* none */ }
+    const names = [];
+    const re = /"([A-Za-z0-9_.]*(?:latitude|longitude|wgs84|gnss|position)[A-Za-z0-9_.]*)"/ig;
+    for (let m = re.exec(text); m && names.length < 16; m = re.exec(text)) {
+        if (names.indexOf(m[1]) < 0) names.push(m[1]);
+    }
+    return `${keys.join(' ')}; names: ${names.join(',') || 'none'}`.slice(0, 600);
+}
+
 /* ---- the whole ---------------------------------------------------------------------- */
 class CarInputs extends EventEmitter {
     /* options: builders (the SDK's someipBuilders), send(msg) and
@@ -276,7 +302,12 @@ class CarInputs extends EventEmitter {
         this._builders = o.builders;
         this._send = o.send || function () {};
         this._connected = o.connected || (() => true);
-        this._log = o.log || { info() {}, warn() {} };
+        this._base = o.log || { info() {}, warn() {} };
+        /* each line also to the map service, for its journal (the report
+         * holds no journal of the app's own): at most NOTES_MAX in all */
+        this._notes = [];
+        this._noted = 0;
+        this._log = { info: (m) => this._say('info', m), warn: (m) => this._say('warn', m) };
         this._clock = o.now || Date.now;
         this._timers = o.timers !== false;
         this._buttonFile = o.dataDir ? path.join(o.dataDir, 'video-button.json') : null;
@@ -312,6 +343,14 @@ class CarInputs extends EventEmitter {
             this.emit('change');
         });
         this._load();
+    }
+
+    _say(level, m) {
+        this._base[level](m);
+        if (this._noted < NOTES_MAX) {
+            this._noted += 1;
+            this._notes.push(`${level === 'warn' ? 'W' : 'I'} ${String(m).slice(0, 690)}`);
+        }
     }
 
     _load() {
@@ -638,6 +677,7 @@ class CarInputs extends EventEmitter {
         const learning = this.buttons.learning();
         this.buttons.tick(now);
         if (this._connected()) {
+            this._notes.splice(0, 20).forEach((text) => this._send({ cmd: 'note', text }));
             if (this.gps() === 'ok') {
                 const m = { cmd: 'position', lat: Math.round(this._fix.lat * 1e7) / 1e7, lon: Math.round(this._fix.lon * 1e7) / 1e7 };
                 if (this._kmh !== null) m.kmh = Math.round(this._kmh * 10) / 10;
@@ -679,10 +719,12 @@ class CarInputs extends EventEmitter {
                 return;
             }
             try {
-                const h = catalogHints(JSON.parse(text));
+                const db = JSON.parse(text);
+                const h = catalogHints(db);
                 this._log.info(`car: catalog interfaces naming a position: ${h.position.join(', ') || 'none'}`);
                 this._hints = h.position.filter((id) => id !== IF_POSITION).map((id) => id.slice(id.lastIndexOf('.') + 1));
                 if (this._hints.length) this.emit('change');
+                h.position.slice(0, 10).forEach((id) => this._log.info(`car: position source ${id}: ${catalogDetail(db, id)}`));
                 this._log.info(`car: catalog interfaces naming wheel or cruise buttons: ${h.buttons.join(', ') || 'none'}`);
             } catch (e) {
                 this._log.info(`car: interface catalog not read: ${e.message}`);

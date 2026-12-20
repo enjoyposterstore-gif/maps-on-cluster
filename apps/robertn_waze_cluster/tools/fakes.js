@@ -226,6 +226,11 @@ class FakeRender extends LineServer {
     }
 
     _onCommand(msg) {
+        /* the app's log lines for the journal: apart from what it asks for */
+        if (msg && msg.cmd === 'note') {
+            (this.notes = this.notes || []).push(msg.text);
+            return;
+        }
         this.received.push(msg);
         this.emit('command', msg);
         this.log(`control: ${JSON.stringify(msg)}`);

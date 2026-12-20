@@ -283,5 +283,13 @@ assert(/\/run\/waze-on-cluster-video\/state/.test(fs.readFileSync(path.join(root
  * prefers (woc-journal, the original's build) does not know the unit, so the
  * map service says the video's state in its own journal (main.cpp log_video) */
 assert(/'waze-on-cluster-video\.service'/.test(fs.readFileSync(path.join(root, 'patch', 'journal_keep.js'), 'utf8')), 'journal_keep.js keeps the video unit\'s lines');
+/* the app's own lines (what the car gives it) are in no journal the report
+ * has: it sends them as notes and the map service writes them into its own;
+ * the map of limits is read at the start, so "no map data" means that */
+{
+    const main = fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8');
+    assert(/cmd == "note"/.test(main) && /log_info\("app: %s"/.test(main), 'the map service logs the app\'s notes');
+    assert(/car_side\.load_limits\(\);/.test(main), 'the map of limits is read at the start');
+}
 assert(/log_info\("video on the cluster: %s"/.test(fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8')) &&
     /car_side\.log_video\(now\)/.test(fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8')), 'the map service logs the video\'s state');

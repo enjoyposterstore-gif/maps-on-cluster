@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.16.0
+
+What the app learns of the car (which interfaces answer, where the position
+could come from) is written into the map service's journal, so a saved
+report holds it. Needs the map service 0.24.0.
+
 ## 0.15.0
 
 When the car gives no GPS position, the **Speed limit** line says why: the

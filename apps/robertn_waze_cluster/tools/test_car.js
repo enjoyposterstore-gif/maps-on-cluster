@@ -268,17 +268,17 @@ function world(opts) {
             return Promise.resolve(p);
         }
     };
-    const sent = [];
+    const sent = [], notes = [];    /* notes: the app's log lines for the service's journal, apart */
     let now = 1000000, up = o.up !== false;
     const logs = [];
     const c = new CarInputs({
         builders, log: { info: (m) => logs.push(m), warn: (m) => logs.push(`W ${m}`) },
-        send: (m) => { if (up) sent.push(m); }, connected: () => up,
+        send: (m) => { if (up) (m.cmd === 'note' ? notes : sent).push(m); }, connected: () => up,
         dataDir: path.join(dir, 'data'), stateDir: path.join(dir, 'state'), now: () => now, timers: false, catalog: o.catalog || null
     });
     const at = (iface, name) => fields[iface][name];
     return {
-        c, sent, logs, built, dir, fields, at,
+        c, sent, notes, logs, built, dir, fields, at,
         wheel: (name) => at('de.bmw.infotainment.controlelements.SteeringWheelPushButton', name),
         gear: (stage, sel) => {
             at('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive').set({ statusActualStageDrive: stage });
@@ -516,7 +516,7 @@ test('a wanted video from the file goes when the gear stays unknown', async () =
     let now = 100;
     const sent = [];
     const again = new CarInputs({
-        builders: { buildTypedProxy: () => Promise.reject(new Error('none')) }, log: { info() {}, warn() {} }, send: (m) => sent.push(m), connected: () => true,
+        builders: { buildTypedProxy: () => Promise.reject(new Error('none')) }, log: { info() {}, warn() {} }, send: (m) => { if (m.cmd !== 'note') sent.push(m); }, connected: () => true,
         dataDir: path.join(w.dir, 'data'), stateDir: path.join(w.dir, 'state'), now: () => now, timers: false
     });
     again.start();
@@ -655,6 +655,37 @@ test('the other interfaces of the car that name a position, for the page: only w
     none.c.start();
     await settle();
     assert.strictEqual(none.c.gpsHintText(), null, 'no catalog, nothing to name');
+});
+
+test('what the app learns of the car goes to the map service as notes, for its journal: kept until the connection is there', async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'woc-cat-')), 'catalog.json');
+    fs.writeFileSync(file, JSON.stringify({ interfaces: {
+        'de.bmw.a.Gnss': { instances: ['Main_Instance'], events: { gnssData: { args: [{ name: 'data', members: [{ name: 'lat' }, { name: 'longitudeWgs84' }, { name: 'latitudeWgs84' }] }] } } },
+        'de.bmw.e.Radio': { fields: { station: {} } }
+    } }));
+    const w = world({ catalog: file, without: ['de.bmw.infotainment.navigation.Positioning'], up: false });
+    w.link(false);
+    w.c.start();
+    await settle();
+    w.c._scanCatalog();
+    await settle();
+    w.tick();
+    assert.deepStrictEqual(w.sent.concat(w.notes), [], 'nothing while there is no connection');
+    w.link(true);
+    w.tick();
+    const notes = w.notes.map((m) => m.text);
+    assert(notes.some((n) => /^W car: de\.bmw\.infotainment\.navigation\.Positioning not available: no such interface/.test(n)), notes.join('\n'));
+    assert(notes.some((n) => /^I car: catalog interfaces naming a position: de\.bmw\.a\.Gnss$/.test(n)));
+    const detail = notes.find((n) => /^I car: position source de\.bmw\.a\.Gnss: /.test(n));
+    assert(detail && /instances/.test(detail) && /gnssData/.test(detail) && /longitudeWgs84/.test(detail) && /latitudeWgs84/.test(detail), detail);
+    assert(notes.every((n) => n.length <= 700), 'short enough for one line of the socket');
+    w.notes.length = 0;
+    w.tick();
+    assert.deepStrictEqual(w.notes, [], 'each once');
+    /* never more than the journal should hold */
+    for (let i = 0; i < 500; i += 1) w.c._say('info', `line ${i}`);
+    for (let i = 0; i < 40; i += 1) w.tick();
+    assert(w.notes.length > 20 && notes.length + w.notes.length <= 120, String(w.notes.length));
 });
 
 pending.reduce((p, run) => p.then(run), Promise.resolve()).then(() => {

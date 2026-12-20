@@ -138,16 +138,22 @@ struct CarSide {
         : gate(gate_file), limits_path(limits_file), video_state_path(video_state)
     {
     }
+    /* At the start: "no map data" then means the file, not a car that has
+     * sent no position yet. */
+    void load_limits()
+    {
+        if (limits_tried)
+            return;
+        limits_tried = true;
+        std::string err;
+        if (limits.load(limits_path, &err))
+            log_info("speed limits: %zu tiles of the map from %s", limits.tiles(), limits_path.c_str());
+        else
+            log_warn("speed limits: no map data: %s", err.c_str());
+    }
     void position(double lat, double lon, double kmh, int64_t now)
     {
-        if (!limits_tried) {
-            limits_tried = true;
-            std::string err;
-            if (limits.load(limits_path, &err))
-                log_info("speed limits: %zu tiles of the map from %s", limits.tiles(), limits_path.c_str());
-            else
-                log_warn("speed limits: no map data: %s", err.c_str());
-        }
+        load_limits();
         if (!fixes++)
             log_info("speed limits: the first GPS fix from the app");
         track.fix(lat, lon, kmh, now);
@@ -270,6 +276,16 @@ public:
                 bad_fix_said_ = true;
                 log_warn("control: a position without a usable lat and lon");
             }
+        } else if (cmd == "note" && msg.count("text")) {
+            /* the app's own lines (what the car gives it), for this journal:
+             * printable, one line, at most kNotes of them a connection */
+            if (notes_++ < kNotes) {
+                std::string t = msg.at("text").substr(0, 700);
+                for (char &c : t)
+                    if ((unsigned char)c < 0x20 || c == 0x7f)
+                        c = ' ';
+                log_info("app: %s", t.c_str());
+            }
         } else if (cmd == "video" && on != msg.end() && msg.count("parked")) {
             /* YouTube's video on the cluster wanted (on) and the car in P
              * (parked), once a second while wanted (video_gate.h) */
@@ -285,6 +301,7 @@ public:
     }
     void on_owner_connected() override
     {
+        notes_ = 0;
         log_seq_ = 0;
         last_.clear();
     }
@@ -342,6 +359,8 @@ private:
     ExtrasSetting *extras_;
     CarSide *car_side_;
     bool bad_fix_said_ = false, video_want_ = false, video_parked_ = false;
+    static const unsigned kNotes = 300;
+    unsigned notes_ = 0;
     CardChoice choice_;
     Control *control_ = nullptr;
     std::string test_layout_;
@@ -650,6 +669,7 @@ int serve(Config cfg)
     feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
     ExtrasSetting extras(cfg.str("speed_limit"), cfg.str("car_picture"), cfg.str("extras_state_file"));
     CarSide car_side(cfg.str("limits_file"), cfg.str("video_gate_file"), cfg.str("video_state_file"));
+    car_side.load_limits();
     Server server(&feed, &guide, &card, &extras, &car_side);
     Control control(&server);
     server.set_control(&control);
