@@ -11,8 +11,7 @@ What is different from the original:
   centre screen, or, with no map there, the limit of the road the car's GPS
   puts it on, from a map of California's limits made from OpenStreetMap.
 - **YouTube's video** in the middle of the cluster in place of the map,
-  only while the car is in P, switched from the app or by a steering wheel
-  button you choose.
+  switched from the app or by a steering wheel button you choose.
 - **Your car's picture** in the middle of the cluster while no phone map is
   there.
 - **Restart cluster map**, a button for when the map does not come up.

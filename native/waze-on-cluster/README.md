@@ -2,8 +2,7 @@
 
 The part of [Maps on cluster](../../apps/robertn_waze_cluster) that runs in
 the background: it puts the CarPlay map on the instrument cluster of a BMW with iDrive 7, with a speed limit sign over it, and the
-car's picture while no phone map is there. With the car in P it can show
-the YouTube app's video there instead.
+car's picture while no phone map is there. It can also show the YouTube app's video there instead.
 
 This is a fork of
 [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps)
@@ -362,7 +361,7 @@ another car there, draw `pictures/car.pam` with `tools/make_car.py`.
 
 **Video on the cluster.** The video playing in the
 [YouTube app](https://github.com/enjoyposterstore-gif/ridetube) in the
-middle of the cluster, in the map's place, while the car is in P
+middle of the cluster, in the map's place
 (`src/cluster_video.h`). That app's decoder writes its frames (I420) to
 `/dev/shm/mgu-video-ridetube` for the renderer of its page on the centre
 screen, as `nobody` and readable by `nobody` only, and only while that page
@@ -375,23 +374,15 @@ map. The smaller frame is for the link to the cluster, which carries about
 at the map's full size. The sound is
 YouTube's own.
 
-It shows nothing unless three things hold, each checked by another process:
+It shows nothing unless two things hold, each checked by another process:
 
-1. The app says the video is wanted and the car is in P
-   (`{"cmd":"video","on":"1","parked":"1"}`), once a second. The app reads
-   the gear from `VehicleInformation` (`statusGearboxDrive`,
-   `DataPowerTrain2`) and the speed from `Vehicle2`, and takes anything but a
-   known P at under 3 km/h as not parked (`car_inputs.js`).
-2. The map service heard so within 2.5 s: only then does it write its gate,
+1. The app says once a second that the video is wanted, and the map service writes its gate,
    `/run/waze-on-cluster/video-gate`, once a second (`src/video_gate.h`).
-3. `woc-video` finds the gate younger than 3 s, four times a second.
+2. `woc-video` finds the gate younger than 3 s, four times a second.
 
-So the map is back within 3 s of any of them stopping, and at once when the
-car leaves P: the app says so on the gear's change and the service removes
-the gate. The app's page has the button and the steering wheel button's
-lesson; the status line's `video` is `showing`, `waiting` (no frames),
-`starting`, `off` or `not_running`, and `video_gate` says why the gate is
-shut (`off`, `not_parked`, `no_app`).
+So the map is back within 3 s of either stopping. The app's page has the button and the steering wheel button's
+lesson; the status line's `video` is `showing`, `waiting` (no frames), `starting`, `off` or `not_running`, and
+`video_gate` says why the gate is shut (`off`, `no_app`).
 
 **BMW's own route.** While BMW's navigation guides a route of its own, the
 map is off on the cluster, so it shows BMW's map and route,
@@ -858,7 +849,7 @@ as few as it safely can, and native code where it can:
 | Service | Runs | As |
 |---|---|---|
 | `waze-on-cluster` | the render (C++) | `hmi_5000` |
-| `waze-on-cluster-video` | YouTube's video on the cluster, in P (`woc-video`, C++); idle unless the gate is open | `nobody` |
+| `waze-on-cluster-video` | YouTube's video on the cluster (`woc-video`, C++); idle unless the gate is open | `nobody` |
 | `waze-on-cluster-patchd` | the patches and settings (`patchd.js`) and the DLT capture (`dlt_capture.js`) | root |
 | `waze-on-cluster-recovery` | boot recovery's watcher (`woc-recovery`, Rust; `recovery.js` for each start's boot decision) | root |
 | `waze-on-cluster-journal` | the journal keeper and the samples (`woc-journal`, Rust), from 10 s after boot | dynamic user |

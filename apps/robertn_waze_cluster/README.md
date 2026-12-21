@@ -2,8 +2,7 @@
 
 Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7, with a speed limit sign over it, and your car's picture while no
-phone map is there. With the car stationary it can show the YouTube app's video
-there instead. It works with CarPlay: Waze, Apple Maps, Google Maps or
+phone map is there. It can also show the YouTube app's video there instead. It works with CarPlay: Waze, Apple Maps, Google Maps or
 Yandex Maps. This fork has no Android Auto, no map on the head-up display
 and no iDrive 8; for any of these, use
 [the original](https://github.com/robertnisipeanu/idrive-apps). What changed
@@ -131,12 +130,10 @@ follows about them describes the original.
 - **Show YouTube on the cluster** puts the video playing in the
   [YouTube app](https://github.com/enjoyposterstore-gif/ridetube) in the
   middle of the cluster, in place of the map; clear the checkbox to return to the map.
-  Video requires a recent zero speed reading or, when speed is unavailable,
-  a confirmed P position. Movement restores the map. The video comes from the
+  The video comes from the
   YouTube app's page on the centre screen, so keep that page open. The
   sound stays where YouTube plays it.
-- **Video:** `On the cluster`, or what is missing: `Only while stationary`,
-  `Play a video in YouTube on the centre screen`.
+- **Video:** `On the cluster`, or what is missing: `Play a video in YouTube on the centre screen`.
 - **Choose a steering wheel button** teaches the app a button for the same
   switch. Press it, then within 15 seconds press the button on the wheel,
   or two buttons together. From then on, pressing that button twice in a
@@ -287,7 +284,7 @@ The Logs page uses the download address to generate its QR code on demand.
 node tools/test_control.js           # the socket client against fake sockets
 node tools/test_page.js              # the page against a fake SDK and HMI
 node tools/test_profiles.js          # the driver profiles against fake sockets and SessionManager
-node tools/test_car.js               # the car's gear, speed, position and steering wheel buttons (car_inputs.js)
+node tools/test_car.js               # the car's position and steering wheel buttons (car_inputs.js)
 node tools/test_background.js        # a start with no screen: the position and the button still work
 node tools/test_i18n.js              # every language: its words, placeholders, RHMI text files
 node tools/build.js                  # robertn_waze_cluster@<version>.src.tgz
