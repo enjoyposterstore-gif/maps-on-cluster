@@ -9,11 +9,7 @@
  *     service finds the road's speed limit in its map of California
  *     (native/waze-on-cluster src/limit_map.h), so the sign shows without
  *     the map on the centre screen;
- *   - the selector's position and the speed, for YouTube's video on the
- *     cluster: {"cmd":"video","on","parked"} once a second while wanted. The
- *     video shows only at zero speed, and the map is back the moment it
- *     moves (the service's own gate needs the ask each second,
- *     src/video_gate.h). While moving a press does nothing;
+ *   - YouTube video selection for the cluster, sent once a second while wanted;
  *   - a steering wheel button, or two pressed together, that turns the
  *     video on and off. Which signals a car sends for its buttons differs,
  *     so the button is learned: startLearn(), then the driver presses it.
@@ -105,6 +101,7 @@ function findPair(v, depth) {
  * else the first that puts it on earth. */
 const SCALES = [1, 1e-7, 1e-6, 180 / 2147483648, 1 / 3600000];
 const CALIFORNIA = [32.3, 42.1, -124.6, -114.0];
+
 function fixOf(v) {
     const p = findPair(v, 0);
     if (!p || !isFinite(p[0]) || !isFinite(p[1]) || (p[0] === 0 && p[1] === 0)) return null;
@@ -313,10 +310,7 @@ class CarInputs extends EventEmitter {
         this._buttonFile = o.dataDir ? path.join(o.dataDir, 'video-button.json') : null;
         this._videoFile = o.stateDir ? path.join(o.stateDir, 'video') : null;
         this._catalog = o.catalog === undefined ? CATALOG : o.catalog;
-        this._stage = undefined;        /* statusGearboxDrive's */
-        this._selection = undefined;    /* DataPowerTrain2's */
         this._kmh = null;
-        this._speedAt = null;
         this._speedSeq = 0;
         this._readSpeed = null;
         this._pendingSpeed = null;
@@ -327,8 +321,6 @@ class CarInputs extends EventEmitter {
         this._posSaid = false;
         this._hints = [];               /* the catalog's other interfaces that name a position */
         this._video = false;
-        this._unknownSince = null;      /* the gear not known since, while the video is wanted */
-        this._refused = null;           /* {why, at} */
         this._timer = null;
         this._stopped = false;
         this._seen = {};                /* button signals the car has sent, for the log */
@@ -398,9 +390,6 @@ class CarInputs extends EventEmitter {
 
     start() {
         this._stopped = false;
-        if (this._video) {
-            this._unknownSince = this._clock();
-        }
         let chain = Promise.resolve();
         INTERFACES.forEach((iface) => {
             chain = chain.then(() => new Promise((resolve) => setImmediate(resolve))).then(() => this._watch(iface));
@@ -436,7 +425,7 @@ class CarInputs extends EventEmitter {
         const all = this._members(p);
         if (iface === IF_WHEEL) return all.length ? all : WHEEL_KNOWN;
         if (iface === IF_LIGHT) return ['IndicatorSteeringColumn'];
-        if (iface === IF_VEHICLE_INFO) return ['statusGearboxDrive', 'DataPowerTrain2'];
+        if (iface === IF_VEHICLE_INFO) return [];
         if (iface === IF_VEHICLE2) return ['statusCarSpeed2'];
         const pos = all.filter((n) => /position/i.test(n) && !/dest|last|target|route|home|work|search/i.test(n));
         return pos.indexOf('currentPosition') >= 0 || !p.currentPosition ? pos : ['currentPosition'].concat(pos);
@@ -492,21 +481,13 @@ class CarInputs extends EventEmitter {
     }
 
     _value(iface, short, name, v) {
-        if (iface === IF_VEHICLE_INFO) {
-            const was = this.parked();
-            if (name === 'statusGearboxDrive') this._stage = stageOf(v);
-            else this._selection = selectionStage(v);
-            this._parkedMaybeChanged(was);
-        } else if (iface === IF_VEHICLE2) {
-            const was = this.parked();
+        if (iface === IF_VEHICLE2) {
             const kmh = kmhOf(v);
             if (kmh !== null && kmh > MOVING_KMH && !(this._kmh > MOVING_KMH)) {
                 this._movingSince = this._clock();
             }
             this._speedSeq += 1;
             this._kmh = kmh;
-            this._speedAt = this._clock();
-            this._parkedMaybeChanged(was);
         } else if (iface === IF_POSITION) {
             const f = fixOf(v);
             /* currentPosition once it gives one; another only until then */
@@ -541,64 +522,30 @@ class CarInputs extends EventEmitter {
         }
     }
 
-    /* The wire flag "parked" means a fresh, confirmed stop. */
-    parked() {
-        const age = this._clock() - this._speedAt;
-        if (this._kmh !== null && this._kmh !== 0) return false;
-        if (this._kmh !== null && age >= 0 && age <= SPEED_MAX_AGE_MS) return this._kmh === 0;
-        // Some head units send no speed updates at rest. Use the 0.17 selector consensus.
-        const stages = [this._stage, this._selection].filter((v) => v !== undefined);
-        return stages.length && stages.every((v) => v === 'P') ? true : null;
-    }
-
-    _parkedMaybeChanged(was) {
-        const p = this.parked();
-        if (p === was && !(this._video && p !== true)) {
-            return;
-        }
-        if (this._video && p !== true && (was === true || p === false || this._speedAt !== null)) {
-            this._videoOff('stop no longer confirmed');
-        }
-        this.emit('change');
-    }
-
     /* ---- the video -------------------------------------------------------------- */
     videoWanted() {
         return this._video;
     }
 
-    /* Why the last press did nothing: 'not_parked' or 'speed_unknown', for a while. */
     refused() {
-        const r = this._refused;
-        return r && this._clock() - r.at <= REFUSED_MS ? r.why : null;
+        return null;
     }
 
     _videoOff(why) {
         this._video = false;
-        this._unknownSince = null;
         this._write(this._videoFile, null);
         this._log.info(`video: off (${why})`);
-        this._send({ cmd: 'video', on: '0', parked: this.parked() === true ? '1' : '0' });
+        this._send({ cmd: 'video', on: '0', parked: '1' });
     }
 
-    /* On at rest, off anywhere. true when it changed. */
+    /* Toggle video on or off. */
     toggleVideo() {
         if (this._video) {
             this._videoOff('asked');
-            this._refused = null;
             this.emit('change');
             return true;
         }
-        const p = this.parked();
-        if (p !== true) {
-            this._refused = { why: p === false ? 'not_parked' : 'speed_unknown', at: this._clock() };
-            this._log.info(`video: not turned on, ${this._refused.why}`);
-            this.emit('change');
-            return false;
-        }
         this._video = true;
-        this._refused = null;
-        this._unknownSince = null;
         this._write(this._videoFile, '1');
         this._log.info('video: on');
         this._send({ cmd: 'video', on: '1', parked: '1' });
@@ -632,9 +579,6 @@ class CarInputs extends EventEmitter {
     }
 
     _videoState(rs) {
-        const why = this.refused();
-        if (why === 'not_parked') return t('Only while stationary');
-        if (why === 'speed_unknown') return t("Speed unavailable. Shift to P");
         if (!this._video) return t('Off');
         if (!rs || rs.video === undefined) return t('Unavailable');
         if (rs.video === 'showing') return t('On the cluster');
@@ -705,7 +649,6 @@ class CarInputs extends EventEmitter {
             if (this._pendingSpeed !== request || this._stopped || this._speedSeq !== request.seq ||
                 age < 0 || age >= TICK_MS) return;
             this._value(IF_VEHICLE2, 'Vehicle2', 'statusCarSpeed2', value);
-            this._speedAt = request.at;
         }).catch(() => {}).then(() => {
             if (this._pendingSpeed === request) this._pendingSpeed = null;
         });
@@ -726,24 +669,7 @@ class CarInputs extends EventEmitter {
             }
         }
         if (this._video) {
-            const p = this.parked();
-            if (p === true) {
-                this._unknownSince = null;
-                this._send({ cmd: 'video', on: '1', parked: '1' });
-            } else if (p === false || this._speedAt !== null) {
-                this._videoOff('stop no longer confirmed');
-                this.emit('change');
-            } else {
-                if (this._unknownSince === null) this._unknownSince = now;
-                if (now - this._unknownSince > GEAR_WAIT_MS) {
-                    this._videoOff('speed unavailable');
-                    this.emit('change');
-                }
-            }
-        }
-        if (this._refused && now - this._refused.at > REFUSED_MS) {
-            this._refused = null;
-            this.emit('change');
+            this._send({ cmd: 'video', on: '1', parked: '1' });
         }
         if (learning && !this.buttons.learning()) {
             this.emit('change');
