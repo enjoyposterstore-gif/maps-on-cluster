@@ -317,6 +317,9 @@ class CarInputs extends EventEmitter {
         this._selection = undefined;    /* DataPowerTrain2's */
         this._kmh = null;
         this._speedAt = null;
+        this._speedSeq = 0;
+        this._readSpeed = null;
+        this._pendingSpeed = null;
         this._movingSince = 0;
         this._fix = null;               /* {lat, lon, t, from} */
         this._fixFrom = null;
@@ -413,6 +416,8 @@ class CarInputs extends EventEmitter {
 
     stop() {
         this._stopped = true;
+        this._pendingSpeed = null;
+        this._readSpeed = null;
         clearInterval(this._timer);
         this._timer = null;
     }
@@ -463,11 +468,12 @@ class CarInputs extends EventEmitter {
                         Promise.resolve().then(() => proxy.waitUntilAvailable && proxy.waitUntilAvailable())
                             .then(() => names.forEach((name) => {
                                 if (typeof proxy[name].getValue === 'function') {
-                                    const started = this._clock();
-                                    Promise.resolve().then(() => proxy[name].getValue()).then((value) => {
-                                        if (iface === IF_VEHICLE2 && (this._speedAt !== null || this._clock() - started > SPEED_MAX_AGE_MS)) return;
-                                        on(name)(value);
-                                    }, () => {});
+                                    if (iface === IF_VEHICLE2) {
+                                        this._readSpeed = () => proxy[name].getValue();
+                                        this._pollSpeed();
+                                    } else {
+                                        Promise.resolve().then(() => proxy[name].getValue()).then(on(name), () => {});
+                                    }
                                 }
                             })).catch(() => {});
                     });
@@ -497,6 +503,7 @@ class CarInputs extends EventEmitter {
             if (kmh !== null && kmh > MOVING_KMH && !(this._kmh > MOVING_KMH)) {
                 this._movingSince = this._clock();
             }
+            this._speedSeq += 1;
             this._kmh = kmh;
             this._speedAt = this._clock();
             this._parkedMaybeChanged(was);
@@ -684,8 +691,29 @@ class CarInputs extends EventEmitter {
         return t('The car sends no position here. Its other position sources: {0}', this._hints.slice(0, 3).join(', '));
     }
 
+    // Unchanged speed may not generate subscription events. Never let an
+    // outstanding read overwrite a newer event, even in the same millisecond.
+    _pollSpeed() {
+        if (!this._readSpeed || this._stopped) return;
+        const now = this._clock();
+        if (this._pendingSpeed && now - this._pendingSpeed.at < SPEED_MAX_AGE_MS) return;
+        const request = { at: now, seq: this._speedSeq };
+        this._pendingSpeed = request;
+        const read = this._readSpeed;
+        Promise.resolve().then(read).then((value) => {
+            const age = this._clock() - request.at;
+            if (this._pendingSpeed !== request || this._stopped || this._speedSeq !== request.seq ||
+                age < 0 || age >= TICK_MS) return;
+            this._value(IF_VEHICLE2, 'Vehicle2', 'statusCarSpeed2', value);
+            this._speedAt = request.at;
+        }).catch(() => {}).then(() => {
+            if (this._pendingSpeed === request) this._pendingSpeed = null;
+        });
+    }
+
     /* Once a second. */
     tick() {
+        this._pollSpeed();
         const now = this._clock();
         const learning = this.buttons.learning();
         this.buttons.tick(now);

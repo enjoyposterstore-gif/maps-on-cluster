@@ -308,6 +308,38 @@ test('at start: every interface asked for one at a time, the car at rest, no vid
     assert.strictEqual(w.c.gps(), 'none');
 });
 
+test('unchanged zero on reads keeps video through P to D, failed reads expire', async () => {
+    const w = world();
+    w.c.start();
+    await settle();
+    assert(w.c.toggleVideo());
+    for (let i = 0; i < 8; i++) {
+        w.tick();
+        await settle();
+        if (i === 4) w.gear('D', 7);
+        assert(w.c.videoWanted());
+    }
+    w.at('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2').getValue = () => Promise.reject(new Error('offline'));
+    for (let i = 0; i < 3; i++) {
+        w.tick();
+        await settle();
+    }
+    assert.strictEqual(w.c.videoWanted(), false);
+});
+
+test('a delayed zero cannot override a movement event', async () => {
+    const w = world();
+    w.c.start();
+    await settle();
+    w.gear('D', 7);
+    assert(w.c.toggleVideo());
+    w.tick();
+    w.speed(2);
+    await settle();
+    assert.strictEqual(w.c.parked(), false);
+    assert.strictEqual(w.c.videoWanted(), false);
+});
+
 test('without speed, P allows video until either selector reports a different stage', async () => {
     const w = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2'] });
     w.c.start();
