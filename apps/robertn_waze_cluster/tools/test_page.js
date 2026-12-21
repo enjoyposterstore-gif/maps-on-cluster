@@ -745,6 +745,7 @@ async function main() {
         const lastSent = (m) => JSON.stringify(render.received.slice(-1)) === JSON.stringify([m]);
         await until('the button pressed twice turns it off', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             lastSent({ cmd: 'video', on: '0', parked: '1' }));
+        await until('and says so for the centre screen', () => JSON.stringify(render.switches) === JSON.stringify(['map']));
         await sleep(900);
         carSkip(2);
         carSkip(0);

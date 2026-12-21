@@ -19,6 +19,7 @@ const unsigned ClusterVideo::kH;
 const unsigned ClusterVideo::kPicW;
 const unsigned ClusterVideo::kPicH;
 const int64_t ClusterVideo::kRepeatMs;
+const int64_t ClusterVideo::kPauseMs;
 
 VideoRect fit_video(unsigned sw, unsigned sh, unsigned W, unsigned H)
 {
@@ -206,6 +207,7 @@ void ClusterVideo::picture(const uint8_t *i420, unsigned w, unsigned h)
     atlas_.resize((size_t)kPicW * kPicH * 3 / 2);
     i420_to_atlas(i420, w, h, kPicW, kPicH, fit_video(w, h, kPicW, kPicH), atlas_.data());
     fresh_ = true;
+    pic_ms_ = now_ms_;
 }
 
 void ClusterVideo::make()
@@ -244,8 +246,19 @@ void ClusterVideo::poll(int64_t now_ms)
     client_->poll(now_ms);
     if (!want_ || atlas_.empty())
         return;
-    if (!layer_)
+    if (paused()) {
+        if (layer_) {
+            client_->drop(layer_);
+            layer_ = 0;
+            state_.clear();
+            log_info("video: paused, the map back");
+        }
+        return;
+    }
+    if (!layer_) {
+        fresh_ = true;   /* the layer is new: its first picture */
         make();
+    }
     if (!layer_)
         return;
     if (fresh_)
@@ -265,6 +278,8 @@ const char *ClusterVideo::state() const
         return "off";
     if (atlas_.empty())
         return "waiting";
+    if (paused())
+        return "paused";
     return shown() ? "showing" : "starting";
 }
 

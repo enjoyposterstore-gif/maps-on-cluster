@@ -80,13 +80,17 @@ public:
     /* a repeat of the last frame this often while no new one comes (a
      * paused video), so the renderer never stalls the layer */
     static const int64_t kRepeatMs = 2000;
+    /* no new frame for this long: the video is paused (or has ended) and
+     * the map is back until the next frame */
+    static const int64_t kPauseMs = 2000;
 
     explicit ClusterVideo(const std::string &socket);
     void want(bool on);
     /* A new frame (I420, w x h). */
     void picture(const uint8_t *i420, unsigned w, unsigned h);
     bool shown() const;
-    /* off, waiting (wanted, no frame yet), starting, showing */
+    /* off, waiting (wanted, no frame yet), paused (no new frame lately: the
+     * map is shown), starting, showing */
     const char *state() const;
 
     int fd() const { return client_ ? client_->fd() : -1; }
@@ -103,7 +107,8 @@ private:
     std::unique_ptr<cr::Client> client_;
     uint32_t layer_ = 0;
     uint64_t id_ = 0;
-    int64_t sent_ms_ = -1, now_ms_ = 0;
+    int64_t sent_ms_ = -1, now_ms_ = 0, pic_ms_ = 0;
+    bool paused() const { return !atlas_.empty() && now_ms_ - pic_ms_ > kPauseMs; }
     std::string state_;
 };
 

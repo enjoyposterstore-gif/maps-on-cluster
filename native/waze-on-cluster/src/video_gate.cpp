@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "video_gate.h"
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -57,6 +58,29 @@ void VideoGate::tick(int64_t now_ms)
         written_ = true;
     else
         unlink(part.c_str());
+}
+
+VideoSwitch::VideoSwitch(const std::string &path) : path_(path)
+{
+    unlink(path_.c_str());   /* one left from before this start says nothing now */
+}
+
+bool VideoSwitch::say(const std::string &to)
+{
+    if (to != "video" && to != "map")
+        return false;
+    const std::string part = path_ + ".part";
+    FILE *f = std::fopen(part.c_str(), "w");
+    if (!f)
+        return false;
+    std::fprintf(f, "%s %u\n", to.c_str(), n_ + 1);
+    fchmod(fileno(f), 0644);
+    if (std::fclose(f) != 0 || std::rename(part.c_str(), path_.c_str()) != 0) {
+        unlink(part.c_str());
+        return false;
+    }
+    n_++;
+    return true;
 }
 
 }  // namespace woc

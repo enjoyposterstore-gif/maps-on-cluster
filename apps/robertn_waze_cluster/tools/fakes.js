@@ -231,6 +231,11 @@ class FakeRender extends LineServer {
             (this.notes = this.notes || []).push(msg.text);
             return;
         }
+        /* which way the steering wheel button switched: apart too */
+        if (msg && msg.cmd === 'switch') {
+            (this.switches = this.switches || []).push(msg.to);
+            return;
+        }
         this.received.push(msg);
         this.emit('command', msg);
         this.log(`control: ${JSON.stringify(msg)}`);

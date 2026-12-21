@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.25.0
+
+YouTube's video on the cluster gives way to the map while it is paused (no
+new frame for 2 s) and comes back with the next frame. A switch by the
+steering wheel button is written to `/run/waze-on-cluster/video-switch`
+(`video <n>` or `map <n>`) for the YouTube app.
+
 ## 0.24.0
 
 The app's own lines about the car are written into this journal as

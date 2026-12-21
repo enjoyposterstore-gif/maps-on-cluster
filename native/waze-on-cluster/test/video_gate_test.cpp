@@ -82,6 +82,34 @@ int main()
         bad.tick(1000);
         ok("a folder that is not there: open in itself, nothing written, no crash", bad.open(1000));
     }
+    /* the switch by the steering wheel button, for the YouTube app (which side the centre screen takes) */
+    {
+        const std::string sp = p + "-switch";
+        auto text = [&]() {
+            std::string t;
+            FILE *f = std::fopen(sp.c_str(), "r");
+            if (f) {
+                char buf[64];
+                if (std::fgets(buf, sizeof buf, f)) t = buf;
+                std::fclose(f);
+            }
+            return t;
+        };
+        FILE *old = std::fopen(sp.c_str(), "w");
+        std::fputs("video 9\n", old);
+        std::fclose(old);
+        VideoSwitch sw(sp);
+        ok("one left from before this start is gone", !there(sp));
+        ok("a word that is neither side: nothing written", !sw.say("carplay") && !there(sp));
+        ok("the video on the cluster: said, counted", sw.say("video") && text() == "video 1\n");
+        ok("the map back: said, counted on", sw.say("map") && text() == "map 2\n");
+        struct stat st;
+        stat(sp.c_str(), &st);
+        ok("readable by every user (the YouTube app is another)", (st.st_mode & 0777) == 0644);
+        VideoSwitch bad("/nonexistent/folder/switch");
+        ok("a folder that is not there: no crash", !bad.say("map"));
+        unlink(sp.c_str());
+    }
     unlink(p.c_str());
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;

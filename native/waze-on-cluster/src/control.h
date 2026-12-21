@@ -11,6 +11,8 @@
  *                  second, for the limits in the map file (limit_map.h)
  *                  {"cmd":"video","on":"0"|"1","parked":"0"|"1"}  YouTube's video on the cluster wanted, the
  *                  car in P: once a second while wanted (video_gate.h)
+ *                  {"cmd":"switch","to":"video"|"map"}  the steering wheel button switched the cluster to
+ *                  that side: written to the video-switch file for the YouTube app (video_gate.h)
  *                  {"cmd":"note","text":...}  a line of the app's own log (what the car gives it), written
  *                  into this journal as "app: ..."
  *                  {"cmd":"car","on":"0"|"1"}  the car's picture while no map is there (car_picture.h)

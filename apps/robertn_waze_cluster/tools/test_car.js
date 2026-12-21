@@ -688,6 +688,53 @@ test('what the app learns of the car goes to the map service as notes, for its j
     assert(w.notes.length > 20 && notes.length + w.notes.length <= 120, String(w.notes.length));
 });
 
+test('the steering wheel button says which way it switched, for the centre screen; the page\'s button and a refused press say nothing', async () => {
+    const w = world();
+    w.c.start();
+    await settle();
+    w.c.startLearn();
+    w.wheel('statusSpecialFunctionButton').set({ operationPushButtonSpecialFunction: 'TASTER_GEDRUECKT' });
+    w.wheel('statusSpecialFunctionButton').set({ operationPushButtonSpecialFunction: 'TASTER_NICHT_GEDRUECKT' });
+    w.tick();
+    const twice = () => {
+        for (let i = 0; i < 2; i += 1) {
+            w.advance(200);
+            w.wheel('statusSpecialFunctionButton').set({ operationPushButtonSpecialFunction: 'TASTER_GEDRUECKT' });
+            w.advance(100);
+            w.wheel('statusSpecialFunctionButton').set({ operationPushButtonSpecialFunction: 'TASTER_NICHT_GEDRUECKT' });
+        }
+    };
+    const switches = () => w.sent.filter((m) => m.cmd === 'switch');
+    w.advance(5000);
+    w.clear();
+    twice();
+    assert.strictEqual(w.c.videoWanted(), true);
+    assert.deepStrictEqual(switches(), [{ cmd: 'switch', to: 'video' }]);
+    w.advance(5000);
+    w.clear();
+    twice();
+    assert.strictEqual(w.c.videoWanted(), false);
+    assert.deepStrictEqual(switches(), [{ cmd: 'switch', to: 'map' }]);
+    w.clear();
+    w.c.toggleVideo();
+    w.c.toggleVideo();
+    assert.deepStrictEqual(switches(), [], 'the page\'s button: the centre screen stays on the page');
+    w.gear('D', 7);
+    w.advance(5000);
+    w.clear();
+    twice();
+    assert.strictEqual(w.c.videoWanted(), false);
+    assert.deepStrictEqual(switches(), [], 'not in P: nothing switched, nothing said');
+});
+
+test('a paused video: the page says the map is shown meanwhile', async () => {
+    const w = world();
+    w.c.start();
+    await settle();
+    w.c.toggleVideo();
+    assert.strictEqual(w.c.videoText({ video: 'paused', video_gate: 'open' }), 'Video: Paused, the map is shown');
+});
+
 pending.reduce((p, run) => p.then(run), Promise.resolve()).then(() => {
     console.log(failed ? `${failed} failed` : `all ${count} passed`);
     process.exit(failed ? 1 : 0);

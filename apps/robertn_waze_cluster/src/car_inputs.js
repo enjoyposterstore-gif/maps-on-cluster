@@ -331,7 +331,12 @@ class CarInputs extends EventEmitter {
         this.buttons = new Buttons();
         this.buttons.on('press', () => {
             this._log.info('steering wheel button: video');
+            /* which way it went, for the YouTube app: the centre screen
+             * takes the other side (the service's video-switch file). Only
+             * this button says so, and only when it did switch. */
+            const was = this._video;
             this.toggleVideo();
+            if (this._video !== was) this._send({ cmd: 'switch', to: this._video ? 'video' : 'map' });
         });
         this.buttons.on('learned', (b) => {
             this._log.info(`steering wheel button learned: ${JSON.stringify(b)}`);
@@ -619,6 +624,7 @@ class CarInputs extends EventEmitter {
         if (!this._video) return t('Off');
         if (!rs || rs.video === undefined) return t('Unavailable');
         if (rs.video === 'showing') return t('On the cluster');
+        if (rs.video === 'paused') return t('Paused, the map is shown');
         if (rs.video === 'waiting') return t('Play a video in YouTube on the centre screen');
         if (rs.video === 'not_running') return t("Its service isn't running");
         return t('Starting…');

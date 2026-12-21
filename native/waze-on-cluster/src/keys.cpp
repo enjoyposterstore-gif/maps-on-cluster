@@ -54,6 +54,7 @@ void define_keys(cld::Config *cfg)
      * state woc-video writes (cluster_video.h). */
     cfg->define("limits_file", "/var/opt/waze-on-cluster/current/limits-ca.bin");
     cfg->define("video_gate_file", "/run/waze-on-cluster/video-gate");
+    cfg->define("video_switch_file", "/run/waze-on-cluster/video-switch");
     cfg->define("video_state_file", "/run/waze-on-cluster-video/state");
     cfg->define("log_file", "/var/opt/waze-on-cluster/log/waze-on-cluster.log");
     cfg->define("log_file_kb", "512");

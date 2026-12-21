@@ -290,6 +290,7 @@ assert(/'waze-on-cluster-video\.service'/.test(fs.readFileSync(path.join(root, '
     const main = fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8');
     assert(/cmd == "note"/.test(main) && /log_info\("app: %s"/.test(main), 'the map service logs the app\'s notes');
     assert(/car_side\.load_limits\(\);/.test(main), 'the map of limits is read at the start');
+    assert(/cmd == "switch"/.test(main) && /video_switch\.say\(/.test(main), 'the switch by the steering wheel button is written for the YouTube app');
 }
 assert(/log_info\("video on the cluster: %s"/.test(fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8')) &&
     /car_side\.log_video\(now\)/.test(fs.readFileSync(path.join(root, 'src', 'main.cpp'), 'utf8')), 'the map service logs the video\'s state');

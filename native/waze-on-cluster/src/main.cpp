@@ -131,11 +131,13 @@ struct CarSide {
     LimitMap limits;
     LimitTrack track{&limits};
     VideoGate gate;
+    VideoSwitch video_switch;
     std::string limits_path, video_state_path;
     bool limits_tried = false;
     int64_t fixes = 0;
-    CarSide(const std::string &limits_file, const std::string &gate_file, const std::string &video_state)
-        : gate(gate_file), limits_path(limits_file), video_state_path(video_state)
+    CarSide(const std::string &limits_file, const std::string &gate_file, const std::string &video_state,
+            const std::string &switch_file)
+        : gate(gate_file), video_switch(switch_file), limits_path(limits_file), video_state_path(video_state)
     {
     }
     /* At the start: "no map data" then means the file, not a car that has
@@ -276,6 +278,13 @@ public:
                 bad_fix_said_ = true;
                 log_warn("control: a position without a usable lat and lon");
             }
+        } else if (cmd == "switch" && msg.count("to")) {
+            /* the steering wheel button switched the cluster: said in a
+             * file for the YouTube app (video_gate.h VideoSwitch) */
+            if (car_side_->video_switch.say(msg.at("to")))
+                log_info("video: switched by the steering wheel button to %s", msg.at("to").c_str());
+            else
+                log_warn("video: the switch to %s not written", msg.at("to").c_str());
         } else if (cmd == "note" && msg.count("text")) {
             /* the app's own lines (what the car gives it), for this journal:
              * printable, one line, at most kNotes of them a connection */
@@ -668,7 +677,8 @@ int serve(Config cfg)
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
     feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
     ExtrasSetting extras(cfg.str("speed_limit"), cfg.str("car_picture"), cfg.str("extras_state_file"));
-    CarSide car_side(cfg.str("limits_file"), cfg.str("video_gate_file"), cfg.str("video_state_file"));
+    CarSide car_side(cfg.str("limits_file"), cfg.str("video_gate_file"), cfg.str("video_state_file"),
+                     cfg.str("video_switch_file"));
     car_side.load_limits();
     Server server(&feed, &guide, &card, &extras, &car_side);
     Control control(&server);

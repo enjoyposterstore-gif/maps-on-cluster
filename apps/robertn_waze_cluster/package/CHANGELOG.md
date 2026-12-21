@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.17.0
+
+A paused video gives the cluster back to the map; it returns when the video
+plays again. The steering wheel button also tells the YouTube app which way
+it switched, so the centre screen can take the other side. Needs the map
+service 0.25.0.
+
 ## 0.16.0
 
 What the app learns of the car (which interfaces answer, where the position

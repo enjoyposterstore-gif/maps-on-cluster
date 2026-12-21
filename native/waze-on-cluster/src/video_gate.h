@@ -32,6 +32,22 @@ private:
     int64_t asked_ms_ = -1, wrote_ms_ = -1;
 };
 
+/* Which side the steering wheel button just switched the cluster to, for
+ * the YouTube app (the centre screen takes the other one): a file of one
+ * line, "video <n>" or "map <n>", n counting the switches since this start.
+ * Written at a switch by that button only, never when the video left by
+ * itself (out of P, paused); readable by every user. */
+class VideoSwitch {
+public:
+    explicit VideoSwitch(const std::string &path);
+    /* to: "video" or "map". False: another word, or the file not written. */
+    bool say(const std::string &to);
+
+private:
+    std::string path_;
+    unsigned n_ = 0;
+};
+
 }  // namespace woc
 
 #endif

@@ -114,6 +114,8 @@ const NEW_WORDS = new Set(['Speed limit sign', 'Automatic', 'From the centre scr
     "The car hasn't said which gear it is in", 'On the cluster', 'Play a video in YouTube on the centre screen',
     "Its service isn't running", 'Choose a steering wheel button', 'Press the button on the steering wheel now…',
     'Steering wheel button: {0}', 'None chosen', 'Skip up', 'Skip down', 'Menu button', 'Roller press', 'BC button',
+    // 0.17.0
+    'Paused, the map is shown',
     // 0.15.0: why the car gives no position
     'No GPS: the position stopped changing', 'No GPS: this car has no Positioning interface', 'No GPS: Positioning has no position to read',
     'No GPS: the car has no fix yet', 'No GPS: the position is not understood', 'No GPS: the car sends no position', 'The car sends no position here. Its other position sources: {0}',

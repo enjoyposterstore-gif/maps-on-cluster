@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "license": "GPL-3.0-or-later",
   "title": "Maps on cluster G20",
   "description": "Runs the cluster map in the background, with the speed limit sign, the car's picture and YouTube's video in P. It is installed with the Maps on cluster app, which you use to control it.",

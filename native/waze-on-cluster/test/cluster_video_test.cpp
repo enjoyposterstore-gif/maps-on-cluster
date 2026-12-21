@@ -212,8 +212,16 @@ int main()
         v.picture(f.data(), 854, 480);
         r.pump(500);
         ok("not wanted: no layer, the place not asked for", !r.layer() && r.port.requests == 0 && !strcmp(v.state(), "off"));
+        /* frames keep coming: a playing video stays */
+        auto play = [&](int ms) {
+            for (int t = 0; t < ms; t += 200) {
+                std::vector<uint8_t> g = frame(854, 480, 40 + (t / 200) % 100);
+                v.picture(g.data(), 854, 480);
+                r.pump(200);
+            }
+        };
         v.want(true);
-        r.pump(2500);
+        play(2500);
         const crs::Layer *l = r.layer();
         ok("wanted: a video layer over the map, the whole place, hiding what is under it",
            l && l->params.visible && l->params.klass == crs::Klass::Overlay && l->params.exclusive && l->params.rect.w == 1088 && l->params.rect.h == 480);
@@ -223,24 +231,30 @@ int main()
            l && static_cast<const crs::VideoLayer *>(l)->frame_bytes() == (size_t)ClusterVideo::kPicW * ClusterVideo::kPicH * 3 / 2);
         ok("wanted: it takes the place from BMW's own map", l && l->params.contend && r.port.requests >= 1);
         ok("wanted: shown, and it says so", v.shown() && !strcmp(v.state(), "showing"));
+        play(6000);
+        ok("a playing video: still shown", v.shown() && !strcmp(v.state(), "showing"));
+        r.pump(ClusterVideo::kPauseMs - 500);
+        ok("no new frame for less than the pause time: still shown", v.shown());
+        r.pump(1500);
+        ok("the video paused (no new frames): the layer gone, the map back, and it says so", !r.layer() && !v.shown() && !strcmp(v.state(), "paused"));
         r.pump(12000);
-        ok("the video paused 12 s (no new frames): still shown", v.shown());
-        f = frame(854, 480, 50);
-        v.picture(f.data(), 854, 480);
-        r.pump(200);
-        ok("a new frame goes on", v.shown());
+        ok("paused for long: still the map", !r.layer() && !strcmp(v.state(), "paused"));
+        play(3000);
+        ok("playing again: the video back by itself", v.shown() && !strcmp(v.state(), "showing"));
         const int releases = r.port.releases;
         v.want(false);
         r.pump(2500);
         ok("not wanted any more: the layer gone, the place let go", !r.layer() && r.port.releases > releases && !v.shown() && !strcmp(v.state(), "off"));
         v.want(true);
         r.pump(2500);
-        ok("wanted again: back at once with the last picture", v.shown());
+        ok("wanted again with the video still paused: the map", !v.shown() && !strcmp(v.state(), "paused"));
+        play(3000);
+        ok("wanted again and playing: shown", v.shown());
         r.svc.reset();
         r.pump(200);
         ok("the renderer gone: not shown", !v.shown());
         r.start();
-        r.pump(15000);
+        play(15000);
         ok("the renderer back: the video back by itself", v.shown());
     }
     {
