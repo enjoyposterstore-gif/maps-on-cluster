@@ -11,9 +11,9 @@
  *     the map on the centre screen;
  *   - the selector's position and the speed, for YouTube's video on the
  *     cluster: {"cmd":"video","on","parked"} once a second while wanted. The
- *     video shows only with the car in P, and the map is back the moment it
- *     leaves P (the service's own gate needs the ask each second,
- *     src/video_gate.h). Outside P a press does nothing;
+ *     video shows only at zero speed, and the map is back the moment it
+ *     moves (the service's own gate needs the ask each second,
+ *     src/video_gate.h). While moving a press does nothing;
  *   - a steering wheel button, or two pressed together, that turns the
  *     video on and off. Which signals a car sends for its buttons differs,
  *     so the button is learned: startLearn(), then the driver presses it.
@@ -56,7 +56,7 @@ const NOTES_MAX = 120;      /* lines sent to the map service's journal in one ru
 const STAND_MS = 600000;    /* a standing car's last position still counts for this long */
 const MOVING_MS = 5000;     /* a moving car's, for this long */
 const MOVING_KMH = 5;
-const PARKED_KMH = 3;
+const SPEED_MAX_AGE_MS = 2000;
 
 /* ---- the car's values --------------------------------------------------------- */
 const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
@@ -316,6 +316,7 @@ class CarInputs extends EventEmitter {
         this._stage = undefined;        /* statusGearboxDrive's */
         this._selection = undefined;    /* DataPowerTrain2's */
         this._kmh = null;
+        this._speedAt = null;
         this._movingSince = 0;
         this._fix = null;               /* {lat, lon, t, from} */
         this._fixFrom = null;
@@ -462,7 +463,11 @@ class CarInputs extends EventEmitter {
                         Promise.resolve().then(() => proxy.waitUntilAvailable && proxy.waitUntilAvailable())
                             .then(() => names.forEach((name) => {
                                 if (typeof proxy[name].getValue === 'function') {
-                                    Promise.resolve().then(() => proxy[name].getValue()).then(on(name), () => {});
+                                    const started = this._clock();
+                                    Promise.resolve().then(() => proxy[name].getValue()).then((value) => {
+                                        if (iface === IF_VEHICLE2 && (this._speedAt !== null || this._clock() - started > SPEED_MAX_AGE_MS)) return;
+                                        on(name)(value);
+                                    }, () => {});
                                 }
                             })).catch(() => {});
                     });
@@ -493,6 +498,7 @@ class CarInputs extends EventEmitter {
                 this._movingSince = this._clock();
             }
             this._kmh = kmh;
+            this._speedAt = this._clock();
             this._parkedMaybeChanged(was);
         } else if (iface === IF_POSITION) {
             const f = fixOf(v);
@@ -528,22 +534,20 @@ class CarInputs extends EventEmitter {
         }
     }
 
-    /* In P: true; not in P: false; the car has not said: null. Either
-     * gearbox field that names another position, or a moving car, is not P. */
+    /* The wire flag "parked" means a fresh, confirmed stop. */
     parked() {
-        const s = [this._stage, this._selection].filter((x) => x !== undefined);
-        if (!s.length) return null;
-        if (s.some((x) => x !== 'P')) return false;
-        return !(this._kmh !== null && this._kmh >= PARKED_KMH);
+        const age = this._clock() - this._speedAt;
+        if (this._kmh === null || age < 0 || age > SPEED_MAX_AGE_MS) return null;
+        return this._kmh === 0;
     }
 
     _parkedMaybeChanged(was) {
         const p = this.parked();
-        if (p === was) {
+        if (p === was && !(this._video && p !== true)) {
             return;
         }
-        if (this._video && p === false) {
-            this._videoOff('the car left P');
+        if (this._video && p !== true) {
+            this._videoOff('stop no longer confirmed');
         }
         this.emit('change');
     }
@@ -553,7 +557,7 @@ class CarInputs extends EventEmitter {
         return this._video;
     }
 
-    /* Why the last press did nothing: 'not_parked' or 'gear_unknown', for a while. */
+    /* Why the last press did nothing: 'not_parked' or 'speed_unknown', for a while. */
     refused() {
         const r = this._refused;
         return r && this._clock() - r.at <= REFUSED_MS ? r.why : null;
@@ -567,7 +571,7 @@ class CarInputs extends EventEmitter {
         this._send({ cmd: 'video', on: '0', parked: this.parked() === true ? '1' : '0' });
     }
 
-    /* On in P, off anywhere. true when it changed. */
+    /* On at rest, off anywhere. true when it changed. */
     toggleVideo() {
         if (this._video) {
             this._videoOff('asked');
@@ -577,7 +581,7 @@ class CarInputs extends EventEmitter {
         }
         const p = this.parked();
         if (p !== true) {
-            this._refused = { why: p === false ? 'not_parked' : 'gear_unknown', at: this._clock() };
+            this._refused = { why: p === false ? 'not_parked' : 'speed_unknown', at: this._clock() };
             this._log.info(`video: not turned on, ${this._refused.why}`);
             this.emit('change');
             return false;
@@ -619,8 +623,8 @@ class CarInputs extends EventEmitter {
 
     _videoState(rs) {
         const why = this.refused();
-        if (why === 'not_parked') return t('Only with the car in P');
-        if (why === 'gear_unknown') return t("The car hasn't said which gear it is in");
+        if (why === 'not_parked') return t('Only while stationary');
+        if (why === 'speed_unknown') return t("Vehicle speed unavailable");
         if (!this._video) return t('Off');
         if (!rs || rs.video === undefined) return t('Unavailable');
         if (rs.video === 'showing') return t('On the cluster');
@@ -695,13 +699,13 @@ class CarInputs extends EventEmitter {
             if (p === true) {
                 this._unknownSince = null;
                 this._send({ cmd: 'video', on: '1', parked: '1' });
-            } else if (p === false) {
-                this._videoOff('the car is not in P');
+            } else if (p === false || this._speedAt !== null) {
+                this._videoOff('stop no longer confirmed');
                 this.emit('change');
             } else {
                 if (this._unknownSince === null) this._unknownSince = now;
                 if (now - this._unknownSince > GEAR_WAIT_MS) {
-                    this._videoOff('the gear is not known');
+                    this._videoOff('speed unavailable');
                     this.emit('change');
                 }
             }

@@ -16,8 +16,8 @@
  * while held, not twice in a row, a pair only while both are down; what the
  * app sends the map service: the position once a second while it is fresh
  * (kept while the car stands, dropped while it moves and the position does
- * not), the video asked for once a second while wanted, only in P, off the
- * moment the car leaves P, and refused outside P; the button and the wanted
+ * not), the video asked for once a second while wanted, only at rest, off the
+ * moment the car moves, and refused while moving; the button and the wanted
  * video kept in their files; proxies that fail or lack a field.
  */
 const assert = require('assert');
@@ -295,7 +295,7 @@ function world(opts) {
 }
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
-test('at start: every interface asked for one at a time, the car in P, no video, nothing sent yet', async () => {
+test('at start: every interface asked for one at a time, the car at rest, no video, nothing sent yet', async () => {
     const w = world();
     w.c.start();
     await settle();
@@ -308,24 +308,22 @@ test('at start: every interface asked for one at a time, the car in P, no video,
     assert.strictEqual(w.c.gps(), 'none');
 });
 
-test('P strictly: unknown before the car says, not P in D, not P when the two fields disagree, not P while moving', async () => {
+test('zero speed in any gear, stale and invalid readings close video', async () => {
     const w = world();
-    assert.strictEqual(w.c.parked(), null);
     w.c.start();
     await settle();
-    w.gear('D', 7);
-    assert.strictEqual(w.c.parked(), false);
-    w.gear('P', 3);
-    assert.strictEqual(w.c.parked(), true);
-    w.gear('P', 7);
-    assert.strictEqual(w.c.parked(), false, 'they disagree');
-    w.gear('P', 3);
-    w.speed(12);
-    assert.strictEqual(w.c.parked(), false, 'moving');
+    for (const stage of ['D', 'P', 'R', 'N']) {
+        w.gear(stage, 7);
+        assert.strictEqual(w.c.parked(), true);
+    }
+    w.c.toggleVideo();
+    w.tick(2001);
+    assert.strictEqual(w.c.videoWanted(), false);
+    assert.strictEqual(w.c.toggleVideo(), false);
     w.speed(0);
-    assert.strictEqual(w.c.parked(), true);
-    w.gear('P', 4);
-    assert.strictEqual(w.c.parked(), true, 'N or P from one, P from the other');
+    assert.strictEqual(w.c.toggleVideo(), true);
+    w.speed(NaN);
+    assert.strictEqual(w.c.videoWanted(), false);
 });
 
 test('the position goes to the map service once a second, with the speed; a destination never does', async () => {
@@ -379,7 +377,7 @@ test('nothing is sent while the map service is not connected', async () => {
     assert.strictEqual(w.sent.length, 1);
 });
 
-test('the video: asked for each second while wanted and in P; off at once when the car leaves P, and stays off', async () => {
+test('the video: asked for each second while wanted and at rest; off at once when the car moves, and stays off', async () => {
     const w = world();
     const changes = [];
     w.c.on('change', () => changes.push(1));
@@ -394,27 +392,27 @@ test('the video: asked for each second while wanted and in P; off at once when t
     w.tick();
     assert.deepStrictEqual(w.sent, [{ cmd: 'video', on: '1', parked: '1' }, { cmd: 'video', on: '1', parked: '1' }]);
     w.clear();
-    w.gear('D', 7);
+    w.speed(1 / 64);
     assert.deepStrictEqual(w.sent, [{ cmd: 'video', on: '0', parked: '0' }], 'not waiting for the next second');
     assert.strictEqual(w.c.videoWanted(), false);
     w.clear();
-    w.gear('P', 3);
+    w.speed(0);
     w.tick();
-    assert.deepStrictEqual(w.sent, [], 'back in P: the map, until asked again');
+    assert.deepStrictEqual(w.sent, [], 'back at rest: the map, until asked again');
 });
 
-test('the video is refused outside P and while the gear is not known', async () => {
-    const w = world({ without: ['de.bmw.infrastructure.VehicleInformation'] });
+test('the video is refused while moving and while the speed is not known', async () => {
+    const w = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2'] });
     w.c.start();
     await settle();
     assert.strictEqual(w.c.parked(), null);
     assert.strictEqual(w.c.toggleVideo(), false);
-    assert.strictEqual(w.c.refused(), 'gear_unknown');
+    assert.strictEqual(w.c.refused(), 'speed_unknown');
     assert.deepStrictEqual(w.sent, []);
     const v = world();
     v.c.start();
     await settle();
-    v.gear('R', 2);
+    v.speed(1);
     assert.strictEqual(v.c.toggleVideo(), false);
     assert.strictEqual(v.c.refused(), 'not_parked');
     v.advance(car.REFUSED_MS + 1);
@@ -453,6 +451,7 @@ test('the steering wheel button: learned from the page, kept in its file, its do
         [{ key: 'SteeringWheelPushButton.statusSearchSwitch1.operationPushButtonAudioAutomaticTuningSteeringWheel', value: '2' }]);
     const skip = (v) => w.wheel('statusSearchSwitch1').set({ operationPushButtonAudioAutomaticTuningSteeringWheel: v });
     w.advance(2000);
+    w.speed(0);
     skip(2);
     skip(0);
     assert.strictEqual(w.c.videoWanted(), false, 'one press toggles nothing');
@@ -501,13 +500,13 @@ test('started again: the button from its file, the wanted video from its file (u
     });
     assert.strictEqual(again.buttonText(), 'Menu button');
     assert.strictEqual(again.videoWanted(), true);
-    /* the gear not known yet: the video waits for it a little, then goes */
+    /* the speed not known yet: the video waits for it a little, then goes */
     again.start();
     await settle();
     assert.strictEqual(again.videoWanted(), true);
 });
 
-test('a wanted video from the file goes when the gear stays unknown', async () => {
+test('a wanted video from the file goes when the speed stays unknown', async () => {
     const w = world();
     w.c.start();
     await settle();
@@ -568,16 +567,16 @@ test('the page\'s lines: the video\'s state as the service says it, why a press 
     assert.strictEqual(w.c.videoText({ state: 'idle' }), 'Video: Unavailable', 'a map service before the video');
     assert.strictEqual(w.c.videoText(null), 'Video: Unavailable', 'no map service');
     w.c.toggleVideo();
-    w.gear('D', 7);
+    w.speed(1 / 64);
     w.c.toggleVideo();
-    assert.strictEqual(w.c.videoText({ video: 'off', video_gate: 'off' }), 'Video: Only with the car in P');
+    assert.strictEqual(w.c.videoText({ video: 'off', video_gate: 'off' }), 'Video: Only while stationary');
     w.advance(car.REFUSED_MS + 1);
     assert.strictEqual(w.c.videoText({ video: 'off', video_gate: 'off' }), 'Video: Off');
-    const u = world({ without: ['de.bmw.infrastructure.VehicleInformation'] });
+    const u = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2'] });
     u.c.start();
     await settle();
     u.c.toggleVideo();
-    assert.strictEqual(u.c.videoText({ video: 'off', video_gate: 'off' }), "Video: The car hasn't said which gear it is in");
+    assert.strictEqual(u.c.videoText({ video: 'off', video_gate: 'off' }), "Video: Vehicle speed unavailable");
 });
 
 test('the head unit\'s catalog, for the log: the interfaces that name a position, the wheel\'s or the cruise control\'s buttons', () => {
@@ -706,6 +705,7 @@ test('the steering wheel button says which way it switched, for the centre scree
     };
     const switches = () => w.sent.filter((m) => m.cmd === 'switch');
     w.advance(5000);
+    w.speed(0);
     w.clear();
     twice();
     assert.strictEqual(w.c.videoWanted(), true);
@@ -719,12 +719,12 @@ test('the steering wheel button says which way it switched, for the centre scree
     w.c.toggleVideo();
     w.c.toggleVideo();
     assert.deepStrictEqual(switches(), [], 'the page\'s button: the centre screen stays on the page');
-    w.gear('D', 7);
+    w.speed(1 / 64);
     w.advance(5000);
     w.clear();
     twice();
     assert.strictEqual(w.c.videoWanted(), false);
-    assert.deepStrictEqual(switches(), [], 'not in P: nothing switched, nothing said');
+    assert.deepStrictEqual(switches(), [], 'not at rest: nothing switched, nothing said');
 });
 
 test('a paused video: the page says the map is shown meanwhile', async () => {

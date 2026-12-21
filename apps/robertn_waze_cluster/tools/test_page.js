@@ -195,7 +195,7 @@ const car = {
         statusSearchSwitch1: new CarField({ operationPushButtonAudioAutomaticTuningSteeringWheel: 0 })
     }
 };
-const carGear = (stage) => car['de.bmw.infrastructure.VehicleInformation'].statusGearboxDrive.set({ statusActualStageDrive: stage });
+const carSpeed = (raw) => car['de.bmw.infotainment.vehicle.Vehicle2'].statusCarSpeed2.set({ speedVehicleCentreOfGravity: raw });
 const carSkip = (v) => car['de.bmw.infotainment.controlelements.SteeringWheelPushButton'].statusSearchSwitch1
     .set({ operationPushButtonAudioAutomaticTuningSteeringWheel: v });
 const CAR_INTERFACES = require('../src/car_inputs.js').INTERFACES;
@@ -704,11 +704,11 @@ async function main() {
         await until('as shipped', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             key.text === 'Choose a steering wheel button' && keyLine.text === 'Steering wheel button: None chosen');
         render.received.length = 0;
-        carGear('D');
+        carSpeed(64);
         video.press();
-        await until('not outside P', () => videoLine.text === 'Video: Only with the car in P');
+        await until('blocked while moving', () => videoLine.text === 'Video: Only while stationary');
         assert.deepStrictEqual(render.received, [], 'nothing asked of the map service');
-        carGear('P');
+        carSpeed(0);
         await sleep(450);
         render.video = 'off';
         render.announce(render.state, render.reason);
@@ -752,18 +752,18 @@ async function main() {
         carSkip(2);
         carSkip(0);
         await until('and on again', () => video.text === 'Back to the map');
-        carGear('D');
-        await until('the car leaves P: the map at once', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+        carSpeed(64);
+        await until('the car moves: the map at once', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             lastSent({ cmd: 'video', on: '0', parked: '0' }));
-        carGear('P');
+        carSpeed(0);
         render.video = 'off';
         render.videoGate = 'off';
         render.announce(render.state, render.reason);
         const asked = render.count('video');
         await sleep(1200);
-        assert.strictEqual(render.count('video'), asked, 'back in P: nothing asked until the driver asks');
-        console.log('ok   YouTube on the cluster: only in P, asked each second, its state on its line; a steering wheel button learned turns it on and off; ' +
-            'the map is back the moment the car leaves P');
+        assert.strictEqual(render.count('video'), asked, 'back at rest: nothing asked until the driver asks');
+        console.log('ok   YouTube on the cluster: only at rest, asked each second, its state on its line; a steering wheel button learned turns it on and off; ' +
+            'the map is back the moment the car moves');
 
         /* Off: the map's row Off; the turn box, the sign and the car's
          * picture greyed, as they were; saved; Cluster again */

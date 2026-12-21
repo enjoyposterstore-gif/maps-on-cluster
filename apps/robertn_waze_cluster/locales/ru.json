@@ -165,8 +165,8 @@
     "Show YouTube on the cluster": "Показать YouTube на приборах",
     "Back to the map": "Вернуть карту",
     "Video: {0}": "Видео: {0}",
-    "Only with the car in P": "Только в положении P",
-    "The car hasn't said which gear it is in": "Машина не сообщила положение селектора",
+    "Only while stationary": "Только при полной остановке",
+    "Vehicle speed unavailable": "Нет данных о скорости",
     "On the cluster": "На приборах",
     "Play a video in YouTube on the centre screen": "Включите видео в YouTube на центральном экране",
     "Its service isn't running": "Служба видео не запущена",
@@ -179,7 +179,7 @@
     "Menu button": "Кнопка меню",
     "Roller press": "Нажатие ролика",
     "BC button": "Кнопка BC",
-    "Show the video playing in YouTube in place of the cluster map. Only with the car in P.": "Видео из YouTube вместо карты на приборной панели. Только когда машина в положении P.",
+    "Show the video playing in YouTube in place of the cluster map. Only while stationary.": "Видео из YouTube вместо карты на приборной панели. Только при полной остановке.",
     "Pick a steering wheel button, or two together. Press it twice to switch between the map and the video.": "Выберите кнопку на руле или две, нажатые вместе. Двойное нажатие переключает карту и видео."
   }
 }

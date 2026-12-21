@@ -1,7 +1,7 @@
 {
   "name": "robertn_waze_cluster",
-  "version": "0.17.0",
-  "description": "Shows the CarPlay map on the instrument cluster, with the road's speed limit, your car's picture while no phone map is there, and YouTube's video in P. On supported cars it turns on by itself after you install it and restart the head unit.",
+  "version": "0.18.0",
+  "description": "Shows the CarPlay map on the instrument cluster, with the road's speed limit, your car's picture while no phone map is there, and YouTube's video while stationary. On supported cars it turns on by itself after you install it and restart the head unit.",
   "private": false,
   "main": "javascript/runner.js",
   "oapAppSettings": {

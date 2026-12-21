@@ -110,8 +110,8 @@ const NEW_WORDS = new Set(['Speed limit sign', 'Automatic', 'From the centre scr
     MAIN.wocProfile.text, MAIN.wocSpeed.text, MAIN.wocCar.text,
     // 0.13.0: the limit from the map data, the video and its steering wheel button
     'From the map data', '{0} mph, from the map data', 'No GPS position from the car', 'No speed limit map installed',
-    'None known for this road', 'Show YouTube on the cluster', 'Back to the map', 'Video: {0}', 'Only with the car in P',
-    "The car hasn't said which gear it is in", 'On the cluster', 'Play a video in YouTube on the centre screen',
+    'None known for this road', 'Show YouTube on the cluster', 'Back to the map', 'Video: {0}', 'Only while stationary',
+    "Vehicle speed unavailable", 'On the cluster', 'Play a video in YouTube on the centre screen',
     "Its service isn't running", 'Choose a steering wheel button', 'Press the button on the steering wheel now…',
     'Steering wheel button: {0}', 'None chosen', 'Skip up', 'Skip down', 'Menu button', 'Roller press', 'BC button',
     // 0.17.0

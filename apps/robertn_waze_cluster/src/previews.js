@@ -43,7 +43,7 @@ const MAIN = {
         ]
     },
     wocCar: { image: 'car', text: "Put your car's picture in the middle of the cluster while no phone map is there." },
-    wocVideo: { image: 'video', text: 'Show the video playing in YouTube in place of the cluster map. Only with the car in P.' },
+    wocVideo: { image: 'video', text: 'Show the video playing in YouTube in place of the cluster map. Only while stationary.' },
     wocVideoKey: { image: 'video-key', text: 'Pick a steering wheel button, or two together. Press it twice to switch between the map and the video.' },
     wocEnable: { image: 'phone-patch', text: 'Restore or update the CarPlay map. Restart iDrive if prompted.' },
     wocDisable: { image: 'phone-unpatch', text: 'The CarPlay map stays off after updates until you choose Patch again.' },

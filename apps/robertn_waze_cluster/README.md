@@ -2,7 +2,7 @@
 
 Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7, with a speed limit sign over it, and your car's picture while no
-phone map is there. With the car in P it can show the YouTube app's video
+phone map is there. With the car stationary it can show the YouTube app's video
 there instead. It works with CarPlay: Waze, Apple Maps, Google Maps or
 Yandex Maps. This fork has no Android Auto, no map on the head-up display
 and no iDrive 8; for any of these, use
@@ -131,12 +131,11 @@ follows about them describes the original.
 - **Show YouTube on the cluster** puts the video playing in the
   [YouTube app](https://github.com/enjoyposterstore-gif/ridetube) in the
   middle of the cluster, in place of the map; **Back to the map** takes it
-  off. It works only while the car is in P, and the map is back the moment
-  the car leaves P: a video the driver can see while driving is against the
-  law (California Vehicle Code 27602). The video is the one playing on the
+  off. Video requires a zero speed reading no older than two seconds.
+  Movement or loss of speed data restores the map. The video comes from the
   YouTube app's page on the centre screen, so keep that page open. The
   sound stays where YouTube plays it.
-- **Video:** `On the cluster`, or what is missing: `Only with the car in P`,
+- **Video:** `On the cluster`, or what is missing: `Only while stationary`,
   `Play a video in YouTube on the centre screen`.
 - **Choose a steering wheel button** teaches the app a button for the same
   switch. Press it, then within 15 seconds press the button on the wheel,
@@ -199,7 +198,7 @@ follows about them describes the original.
 | `Speed limit: None known for this road` | The map data has no road within 25 m of the car that runs its way: a car park, a private road, or outside California. |
 | `Video: Play a video in YouTube on the centre screen` | Open the YouTube app on the centre screen and play a video. Its pictures come only while its player page is open. |
 | `Video: Its service isn't running` | Restart the head unit. If it stays, [report it](#logs-and-reporting-a-problem). |
-| The steering wheel button does nothing | Press it twice in a row. It works only in P. Check **Steering wheel button:** names it; choose it again if not. |
+| The steering wheel button does nothing | Press it twice in a row. It works only at rest. Check **Steering wheel button:** names it; choose it again if not. |
 | CarPlay audio cuts out and `CarPlay Wi-Fi: 2.4 GHz` | On your iPhone, turn Wi-Fi off and on. |
 
 ## Logs and reporting a problem
