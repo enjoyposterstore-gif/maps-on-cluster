@@ -130,9 +130,9 @@ follows about them describes the original.
   BMW's own map and route come back while BMW's navigation guides.
 - **Show YouTube on the cluster** puts the video playing in the
   [YouTube app](https://github.com/enjoyposterstore-gif/ridetube) in the
-  middle of the cluster, in place of the map; **Back to the map** takes it
-  off. Video requires a zero speed reading no older than two seconds.
-  Movement or loss of speed data restores the map. The video comes from the
+  middle of the cluster, in place of the map; clear the checkbox to return to the map.
+  Video requires a recent zero speed reading or, when speed is unavailable,
+  a confirmed P position. Movement restores the map. The video comes from the
   YouTube app's page on the centre screen, so keep that page open. The
   sound stays where YouTube plays it.
 - **Video:** `On the cluster`, or what is missing: `Only while stationary`,

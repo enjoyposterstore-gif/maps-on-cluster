@@ -295,7 +295,7 @@ async function main() {
     assert.deepStrictEqual([components['42'].name, components['42'].rows.map((r) => r.ItemText.value)],
         ['wocSpeed', ['Off', 'Automatic', 'From the centre screen', 'Drawn by Apple Maps', 'From the map data']]);
     assert.deepStrictEqual([widgets.wocVideo, widgets.wocVideoStatus, widgets.wocVideoKey, widgets.wocVideoKeyStatus],
-        ['LT_Button_2Row_1TextDyn', 'LT_Label_3Row_1TextDyn', 'LT_Button_2Row_1TextDyn', 'LT_Label_3Row_1TextDyn'], 'the video\'s rows, room for a long line');
+        ['LT_CheckBox_3Row_1TextDyn', 'LT_Label_3Row_1TextDyn', 'LT_Button_2Row_1TextDyn', 'LT_Label_3Row_1TextDyn'], 'the video\'s rows, room for a long line');
     assert.strictEqual(components['42'].rows.length, SPEED_MODES.length, 'a row for each way');
     assert.deepStrictEqual([components['95'].name, components['95'].rows.map((r) => r.ItemText.value)], ['wocCpColours', ['Auto', 'Light', 'Dark']]);
     /* every info row reads "Name: Value" */
@@ -701,7 +701,7 @@ async function main() {
 
         /* ---- YouTube's video on the cluster and its steering wheel button ---- */
         const video = byName.wocVideo, videoLine = byName.wocVideoStatus, key = byName.wocVideoKey, keyLine = byName.wocVideoKeyStatus;
-        await until('as shipped', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+        await until('as shipped', () => !video.selected && video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             key.text === 'Choose a steering wheel button' && keyLine.text === 'Steering wheel button: None chosen');
         render.received.length = 0;
         carSpeed(64);
@@ -718,7 +718,7 @@ async function main() {
         render.video = 'waiting';
         render.videoGate = 'open';
         render.announce(render.state, render.reason);
-        await until('asked', () => render.count('video') >= 1 && video.text === 'Back to the map' &&
+        await until('asked', () => render.count('video') >= 1 && video.selected === true &&
             videoLine.text === 'Video: Play a video in YouTube on the centre screen');
         assert.deepStrictEqual(render.received[0], { cmd: 'video', on: '1', parked: '1' });
         render.video = 'showing';
@@ -732,18 +732,18 @@ async function main() {
         carSkip(2);
         carSkip(0);
         await until('learned', () => keyLine.text === 'Steering wheel button: Skip up');
-        assert.strictEqual(video.text, 'Back to the map', 'the lesson itself turned nothing off');
+        assert.strictEqual(video.selected, true, 'the lesson itself turned nothing off');
         key.emit('focus', { value: 1 });
         expectPreview(MAIN.wocVideoKey);
         await sleep(900);
         carSkip(2);
         carSkip(0);
         await sleep(100);
-        assert.strictEqual(video.text, 'Back to the map', 'one press turns nothing off');
+        assert.strictEqual(video.selected, true, 'one press turns nothing off');
         carSkip(2);
         carSkip(0);
         const lastSent = (m) => JSON.stringify(render.received.slice(-1)) === JSON.stringify([m]);
-        await until('the button pressed twice turns it off', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+        await until('the button pressed twice turns it off', () => !video.selected && video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             lastSent({ cmd: 'video', on: '0', parked: '1' }));
         await until('and says so for the centre screen', () => JSON.stringify(render.switches) === JSON.stringify(['map']));
         await sleep(900);
@@ -751,9 +751,9 @@ async function main() {
         carSkip(0);
         carSkip(2);
         carSkip(0);
-        await until('and on again', () => video.text === 'Back to the map');
+        await until('and on again', () => video.selected === true);
         carSpeed(64);
-        await until('the car moves: the map at once', () => video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
+        await until('the car moves: the map at once', () => !video.selected && video.text === 'Show YouTube on the cluster' && videoLine.text === 'Video: Off' &&
             lastSent({ cmd: 'video', on: '0', parked: '0' }));
         carSpeed(0);
         render.video = 'off';

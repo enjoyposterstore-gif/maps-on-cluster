@@ -218,7 +218,11 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleCarPicture();
             this._render();
         });
-        this._bind(VIDEO_NAME, () => this._car.toggleVideo());
+        this._bind(VIDEO_NAME, () => {
+            delete this._written[`selected:${VIDEO_NAME}`];
+            this._car.toggleVideo();
+            this._render();
+        });
         this._bind(VIDEO_KEY_NAME, () => this._car.startLearn());
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
@@ -624,6 +628,7 @@ class WazeClusterApp extends OnlineApp {
         this._setSelected(CAR_NAME, c.carPicture() === true);
         this._setEnabled(CAR_NAME, c.canSetCarPicture());
         this._write(VIDEO_NAME, this._car.videoButtonText());
+        this._setSelected(VIDEO_NAME, this._car.videoWanted());
         this._write(VIDEO_STATUS_NAME, this._car.videoText(c.render.connected() ? c.renderStatus : null));
         this._write(VIDEO_KEY_NAME, this._car.learnButtonText());
         this._write(VIDEO_KEY_STATUS_NAME, this._car.buttonLine());

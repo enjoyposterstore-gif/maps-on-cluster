@@ -308,6 +308,29 @@ test('at start: every interface asked for one at a time, the car at rest, no vid
     assert.strictEqual(w.c.gps(), 'none');
 });
 
+test('without speed, P allows video until either selector reports a different stage', async () => {
+    const w = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2'] });
+    w.c.start();
+    await settle();
+    assert.strictEqual(w.c.toggleVideo(), true);
+    w.tick(5000);
+    assert.strictEqual(w.c.videoWanted(), true);
+    w.gear('P', 7);
+    assert.strictEqual(w.c.videoWanted(), false);
+    assert.strictEqual(w.c.toggleVideo(), false);
+});
+
+test('stale zero in P keeps video, a fresh movement signal overrides P', async () => {
+    const w = world();
+    w.c.start();
+    await settle();
+    w.c.toggleVideo();
+    w.tick(5000);
+    assert.strictEqual(w.c.videoWanted(), true);
+    w.speed(1 / 64);
+    assert.strictEqual(w.c.videoWanted(), false);
+});
+
 test('zero speed in any gear, stale and invalid readings close video', async () => {
     const w = world();
     w.c.start();
@@ -402,7 +425,7 @@ test('the video: asked for each second while wanted and at rest; off at once whe
 });
 
 test('the video is refused while moving and while the speed is not known', async () => {
-    const w = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2'] });
+    const w = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2', 'de.bmw.infrastructure.VehicleInformation'] });
     w.c.start();
     await settle();
     assert.strictEqual(w.c.parked(), null);
@@ -558,7 +581,7 @@ test('the page\'s lines: the video\'s state as the service says it, why a press 
     w.tick();
     assert.strictEqual(w.c.buttonLine(), 'Steering wheel button: Skip up');
     w.c.toggleVideo();
-    assert.strictEqual(w.c.videoButtonText(), 'Back to the map');
+    assert.strictEqual(w.c.videoButtonText(), 'Show YouTube on the cluster');
     assert.strictEqual(w.c.videoText({ video: 'showing', video_gate: 'open' }), 'Video: On the cluster');
     assert.strictEqual(w.c.videoText({ video: 'starting', video_gate: 'open' }), 'Video: Starting…');
     assert.strictEqual(w.c.videoText({ video: 'off', video_gate: 'open' }), 'Video: Starting…');
@@ -572,11 +595,11 @@ test('the page\'s lines: the video\'s state as the service says it, why a press 
     assert.strictEqual(w.c.videoText({ video: 'off', video_gate: 'off' }), 'Video: Only while stationary');
     w.advance(car.REFUSED_MS + 1);
     assert.strictEqual(w.c.videoText({ video: 'off', video_gate: 'off' }), 'Video: Off');
-    const u = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2'] });
+    const u = world({ without: ['de.bmw.infotainment.vehicle.Vehicle2', 'de.bmw.infrastructure.VehicleInformation'] });
     u.c.start();
     await settle();
     u.c.toggleVideo();
-    assert.strictEqual(u.c.videoText({ video: 'off', video_gate: 'off' }), "Video: Vehicle speed unavailable");
+    assert.strictEqual(u.c.videoText({ video: 'off', video_gate: 'off' }), "Video: Speed unavailable. Shift to P");
 });
 
 test('the head unit\'s catalog, for the log: the interfaces that name a position, the wheel\'s or the cruise control\'s buttons', () => {

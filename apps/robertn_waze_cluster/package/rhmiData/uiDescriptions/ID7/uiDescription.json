@@ -548,7 +548,7 @@
           ]
         },
         "47": {
-          "type": "button",
+          "type": "checkBox",
           "name": "wocVideo",
           "properties": {
             "Visible": {
@@ -565,6 +565,10 @@
               "Text": {
                 "value": "Show YouTube on the cluster",
                 "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
               }
             }
           ]

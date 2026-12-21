@@ -537,8 +537,11 @@ class CarInputs extends EventEmitter {
     /* The wire flag "parked" means a fresh, confirmed stop. */
     parked() {
         const age = this._clock() - this._speedAt;
-        if (this._kmh === null || age < 0 || age > SPEED_MAX_AGE_MS) return null;
-        return this._kmh === 0;
+        if (this._kmh !== null && this._kmh !== 0) return false;
+        if (this._kmh !== null && age >= 0 && age <= SPEED_MAX_AGE_MS) return this._kmh === 0;
+        // Some head units send no speed updates at rest. Use the 0.17 selector consensus.
+        const stages = [this._stage, this._selection].filter((v) => v !== undefined);
+        return stages.length && stages.every((v) => v === 'P') ? true : null;
     }
 
     _parkedMaybeChanged(was) {
@@ -546,7 +549,7 @@ class CarInputs extends EventEmitter {
         if (p === was && !(this._video && p !== true)) {
             return;
         }
-        if (this._video && p !== true) {
+        if (this._video && p !== true && (was === true || p === false || this._speedAt !== null)) {
             this._videoOff('stop no longer confirmed');
         }
         this.emit('change');
@@ -613,7 +616,7 @@ class CarInputs extends EventEmitter {
 
     /* ---- the page's lines --------------------------------------------------------- */
     videoButtonText() {
-        return this._video ? t('Back to the map') : t('Show YouTube on the cluster');
+        return t('Show YouTube on the cluster');
     }
 
     /* rs: the map service's last status (its video and video_gate), or null. */
@@ -624,7 +627,7 @@ class CarInputs extends EventEmitter {
     _videoState(rs) {
         const why = this.refused();
         if (why === 'not_parked') return t('Only while stationary');
-        if (why === 'speed_unknown') return t("Vehicle speed unavailable");
+        if (why === 'speed_unknown') return t("Speed unavailable. Shift to P");
         if (!this._video) return t('Off');
         if (!rs || rs.video === undefined) return t('Unavailable');
         if (rs.video === 'showing') return t('On the cluster');
